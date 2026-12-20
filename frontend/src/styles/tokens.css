@@ -1,0 +1,31 @@
+:root {
+  /* Core Swiggy Brand & UI Tokens (Light Only) */
+  --swiggy-orange:         #FF5200;
+  --swiggy-orange-hover:   #E64A00;
+  --swiggy-orange-tint:    #FFF1EA;
+  --swiggy-orange-soft:    #FFD9C7;
+  --swiggy-white:          #FFFFFF;
+  --swiggy-text-primary:   #282C3F;
+  --swiggy-text-body:      #3D4152;
+  --swiggy-text-secondary: #686B78;
+  --swiggy-text-muted:     #93959F;
+  --swiggy-border:         #E9E9EB;
+  --swiggy-bg-grey:        #F1F1F6;
+  --swiggy-green:          #60B246;
+  --swiggy-red:            #D43D40;
+  --swiggy-yellow:         #FFB54A;
+
+  /* Derived Accessible Tints & Borders */
+  --swiggy-green-tint:     #EFF8EC;
+  --swiggy-green-border:   #BFE3B4;
+  --swiggy-green-dark:     #2B6919;
+  --swiggy-red-tint:       #FDECEC;
+  --swiggy-red-border:     #F3B8B9;
+  --swiggy-red-dark:       #A12427;
+  --swiggy-yellow-tint:    #FFF7E8;
+  --swiggy-yellow-border:  #FFE0AD;
+  --swiggy-yellow-dark:    #855200;
+
+  /* Elevation */
+  --swiggy-shadow-card:    0 2px 8px rgba(40, 44, 63, 0.08);
+}

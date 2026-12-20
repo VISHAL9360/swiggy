@@ -1,0 +1,55 @@
+@import './styles/tokens.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-padding-top: 88px;
+    scroll-padding-bottom: 84px;
+    font-family: "Proxima Nova", "Inter", "Segoe UI", Arial, sans-serif;
+    background-color: var(--swiggy-white);
+    color: var(--swiggy-text-primary);
+  }
+
+  body {
+    background-color: var(--swiggy-white);
+    color: var(--swiggy-text-body);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  h1, h2, h3, h4 {
+    color: var(--swiggy-text-primary);
+    font-weight: 700;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--swiggy-text-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
