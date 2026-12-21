@@ -3,18 +3,18 @@ import hashlib
 import hmac
 import secrets
 import time
-from typing import Dict, Optional, Tuple
+from typing import Dict
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import ROLES, create_access_token, hash_password, verify_password
-from app.models.entities import Campus, PickupPoint, User
+from app.models.entities import Campus, PickupPoint, Restaurant, User
 from app.schemas.api import (
     LoginRequest,
     OtpRequestPayload,
@@ -26,34 +26,38 @@ from app.schemas.api import (
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-ROLE_EMAIL_DOMAINS: Dict[str, Tuple[str, str]] = {
-    "STUDENT": ("@gmail.com", "vishal@gmail.com"),
-    "RESTAURANT": ("@partner.co", "vishal@partner.co"),
-    "GATE_STAFF": ("@gatestaff.co", "vishal@gatestaff.co"),
-    "ADMIN": ("@admin.co", "vishal@admin.co"),
-}
-
 # Server-side hashed OTP store (phone -> {hash, expires_at, attempts, last_sent_at})
 _OTP_STORE: Dict[str, Dict[str, object]] = {}
 
 
-def _validate_role_email(email: str, role: str) -> None:
-    normalized = email.strip().lower()
-    rule = ROLE_EMAIL_DOMAINS.get(role)
-    if not rule:
-        return
-    required_domain, example = rule
-    if not normalized.endswith(required_domain):
-        role_label = {
-            "STUDENT": "Student",
-            "RESTAURANT": "Partner",
-            "GATE_STAFF": "Gate Staff",
-            "ADMIN": "Admin",
-        }.get(role, role)
+def _normalize_email(raw_email: str) -> str:
+    return raw_email.strip().lower()
+
+
+def _validate_basic_email(email_norm: str) -> None:
+    if email_norm.count("@") != 1:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"{role_label} accounts must use a {required_domain} email (example: {example}).",
+            detail="Please enter a valid email address containing '@'.",
         )
+    local, domain = email_norm.split("@", 1)
+    if not local or not domain or " " in email_norm:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please enter a valid email address without spaces.",
+        )
+
+
+def _validate_role_email(email: str, role: str, *, strict_student_gmail: bool = False) -> str:
+    """Case-insensitive liberal email validator. Only student signup checks @gmail.com."""
+    email_norm = _normalize_email(email)
+    _validate_basic_email(email_norm)
+    if strict_student_gmail and role == "STUDENT" and not email_norm.endswith("@gmail.com"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Student accounts must use a @gmail.com email address (case-insensitive, e.g., vishal@gmail.com).",
+        )
+    return email_norm
 
 
 def _hash_otp(phone: str, otp: str, secret: str) -> str:
@@ -66,38 +70,57 @@ def _hash_otp(phone: str, otp: str, secret: str) -> str:
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    role = payload.role.upper()
+    settings = get_settings()
+    role = payload.role.strip().upper()
     if role not in ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of {ROLES}.")
-    if role == "ADMIN":
-        raise HTTPException(status_code=403, detail="Self-registration as Admin is disabled.")
+    if role in ("ADMIN", "RESTAURANT", "GATE_STAFF") and not settings.ALLOW_PRIVILEGED_SIGNUP:
+        raise HTTPException(status_code=403, detail=f"Self-registration for {role} is disabled on this server.")
 
-    email_norm = payload.email.strip().lower()
-    _validate_role_email(email_norm, role)
+    email_norm = _validate_role_email(payload.email, role, strict_student_gmail=True)
 
-    existing = (await db.execute(select(User).where(User.email == email_norm))).scalar_one_or_none()
+    existing = (
+        await db.execute(select(User).where(func.lower(User.email) == email_norm))
+    ).scalar_one_or_none()
     if existing is not None:
-        raise HTTPException(status_code=409, detail="An account with this email already exists.")
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Try Login instead.")
 
     campus_id = payload.campus_id
     preferred_pp_id = None
+    restaurant_id = None
     if not campus_id:
         default_campus = (await db.execute(select(Campus).order_by(Campus.created_at.asc()))).scalars().first()
         if default_campus:
             campus_id = default_campus.id
-            pp = (
-                await db.execute(select(PickupPoint).where(PickupPoint.campus_id == campus_id))
-            ).scalars().first()
-            preferred_pp_id = pp.id if pp else None
+            pps = list(
+                (await db.execute(select(PickupPoint).where(PickupPoint.campus_id == campus_id))).scalars().all()
+            )
+            if pps:
+                if role == "GATE_STAFF":
+                    gate_pp = next((p for p in pps if p.mode == "A"), pps[0])
+                    preferred_pp_id = gate_pp.id
+                else:
+                    ext_pp = next((p for p in pps if p.mode == "B"), pps[0])
+                    preferred_pp_id = ext_pp.id
+            if role == "RESTAURANT":
+                rest = (
+                    await db.execute(
+                        select(Restaurant)
+                        .where(Restaurant.campus_id == campus_id, Restaurant.is_active.is_(True))
+                        .order_by(Restaurant.name.asc())
+                    )
+                ).scalars().first()
+                restaurant_id = rest.id if rest else None
 
     pw_hash = await asyncio.to_thread(hash_password, payload.password)
     user = User(
         email=email_norm,
-        phone=payload.phone.strip() if payload.phone else None,
+        phone=payload.phone.strip() if payload.phone and payload.phone.strip() else None,
         full_name=payload.full_name.strip(),
         password_hash=pw_hash,
         role=role,
         campus_id=campus_id,
+        restaurant_id=restaurant_id,
         preferred_pickup_point_id=preferred_pp_id,
     )
     db.add(user)
@@ -110,27 +133,37 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    email_norm = payload.email.strip().lower()
     expected_role = payload.expected_role.strip().upper() if payload.expected_role else None
+    if expected_role and expected_role not in ROLES:
+        raise HTTPException(status_code=400, detail="Invalid login role specified.")
 
-    if expected_role:
-        if expected_role not in ROLES:
-            raise HTTPException(status_code=400, detail="Invalid login role specified.")
-        _validate_role_email(email_norm, expected_role)
+    # Case-insensitive liberal email lookup across all roles (no rigid domain rejection on login)
+    email_norm = _validate_role_email(payload.email, expected_role or "STUDENT", strict_student_gmail=False)
 
-    user = (await db.execute(select(User).where(User.email == email_norm))).scalar_one_or_none()
+    user = (
+        await db.execute(select(User).where(func.lower(User.email) == email_norm))
+    ).scalar_one_or_none()
     if user is None:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+        raise HTTPException(status_code=401, detail="No account found for this email. Create an account or check spelling.")
 
     valid = await asyncio.to_thread(verify_password, payload.password, user.password_hash)
     if not valid:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
+        raise HTTPException(status_code=401, detail="Incorrect password. Please try again.")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled.")
     if expected_role and user.role != expected_role:
+        role_names = {
+            "STUDENT": "Student",
+            "RESTAURANT": "Partner",
+            "GATE_STAFF": "Gate Staff",
+            "ADMIN": "Admin",
+        }
         raise HTTPException(
             status_code=403,
-            detail=f"This account does not have access to the {expected_role.replace('_', ' ').title()} login portal.",
+            detail=(
+                f"This email belongs to a {role_names.get(user.role, user.role)} account. "
+                f"Please switch to the {role_names.get(user.role, user.role)} login portal."
+            ),
         )
 
     token = create_access_token(user.id, user.email, user.role)

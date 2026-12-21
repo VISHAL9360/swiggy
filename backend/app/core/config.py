@@ -97,6 +97,9 @@ class Settings(BaseSettings):
     SWIGGY_MCP_FAILURE_RATE: float = 0.0
     SWIGGY_MCP_LATENCY_MS: int = 0
 
+    # Role self-registration toggle (set false in locked-down production)
+    ALLOW_PRIVILEGED_SIGNUP: bool = True
+
     # Real SMS OTP Provider ("twilio" | "msg91" | "unconfigured")
     OTP_PROVIDER: str = "unconfigured"
     OTP_TTL_SECONDS: int = 300

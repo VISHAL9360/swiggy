@@ -28,9 +28,9 @@ interface PortalConfig {
   label: string;
   title: string;
   subtitle: string;
-  domain: string;
+  emailHint: string;
   exampleEmail: string;
-  allowSignup: boolean;
+  strictGmailOnSignup: boolean;
   allowPhoneOtp: boolean;
   panelBg: string;
   badgeStyle: string;
@@ -43,11 +43,11 @@ const PORTAL_CONFIGS: Record<PortalSlug, PortalConfig> = {
     slug: 'student',
     role: 'STUDENT',
     label: 'Student',
-    title: 'Student Login',
-    subtitle: 'Login with your Gmail account or create a new student account.',
-    domain: '@gmail.com',
+    title: 'Student Portal',
+    subtitle: 'Login or create a student account to order break-time meals.',
+    emailHint: '@gmail.com (case-insensitive)',
     exampleEmail: 'vishal@gmail.com',
-    allowSignup: true,
+    strictGmailOnSignup: true,
     allowPhoneOtp: true,
     panelBg: 'bg-gradient-to-br from-[#FC8019] to-[#E5600B] text-white',
     badgeStyle: 'bg-white/20 text-white border-white/30',
@@ -62,11 +62,11 @@ const PORTAL_CONFIGS: Record<PortalSlug, PortalConfig> = {
     slug: 'partner',
     role: 'RESTAURANT',
     label: 'Partner',
-    title: 'Partner Login',
-    subtitle: 'Kitchen console access for registered restaurant partners.',
-    domain: '@partner.co',
+    title: 'Partner Portal',
+    subtitle: 'Login or create a partner kitchen account to manage break orders.',
+    emailHint: 'Any partner email (case-insensitive)',
     exampleEmail: 'vishal@partner.co',
-    allowSignup: false,
+    strictGmailOnSignup: false,
     allowPhoneOtp: false,
     panelBg: 'bg-gradient-to-br from-[#92400E] to-[#451A03] text-white',
     badgeStyle: 'bg-white/15 text-amber-100 border-white/25',
@@ -81,11 +81,11 @@ const PORTAL_CONFIGS: Record<PortalSlug, PortalConfig> = {
     slug: 'gatestaff',
     role: 'GATE_STAFF',
     label: 'Gate Staff',
-    title: 'Gate Staff Login',
-    subtitle: 'Handover scanner access for approved campus pickup points.',
-    domain: '@gatestaff.co',
-    exampleEmail: 'vishal@gatestaff.co',
-    allowSignup: false,
+    title: 'Gate Staff Portal',
+    subtitle: 'Login or create a gate staff account for campus pickup verification.',
+    emailHint: 'Any staff email (case-insensitive)',
+    exampleEmail: 'vishal@gatestaff',
+    strictGmailOnSignup: false,
     allowPhoneOtp: false,
     panelBg: 'bg-gradient-to-br from-[#065F46] to-[#022C22] text-white',
     badgeStyle: 'bg-white/15 text-emerald-100 border-white/25',
@@ -100,11 +100,11 @@ const PORTAL_CONFIGS: Record<PortalSlug, PortalConfig> = {
     slug: 'admin',
     role: 'ADMIN',
     label: 'Admin',
-    title: 'Admin Login',
-    subtitle: 'Operations dashboard access for authorized BreakBite admins.',
-    domain: '@admin.co',
+    title: 'Admin Portal',
+    subtitle: 'Login or create an admin account for operations and analytics.',
+    emailHint: 'Any admin email (case-insensitive)',
     exampleEmail: 'vishal@admin.co',
-    allowSignup: false,
+    strictGmailOnSignup: false,
     allowPhoneOtp: false,
     panelBg: 'bg-gradient-to-br from-[#282C3F] to-[#11131C] text-white',
     badgeStyle: 'bg-white/15 text-slate-100 border-white/25',
@@ -124,7 +124,14 @@ const PORTAL_LIST: PortalConfig[] = [
   PORTAL_CONFIGS.admin,
 ];
 
-function deriveName(email: string): string {
+function isLiberalEmailValid(raw: string): boolean {
+  const s = raw.trim().toLowerCase();
+  if (!s || s.includes(' ')) return false;
+  const parts = s.split('@');
+  return parts.length === 2 && parts[0].length > 0 && parts[1].length > 0;
+}
+
+function deriveName(email: string, fallback: string): string {
   const local = (email.split('@')[0] || '')
     .replace(/[._-]+/g, ' ')
     .replace(/\d+/g, ' ')
@@ -137,7 +144,7 @@ function deriveName(email: string): string {
       .join(' ')
       .slice(0, 120);
   }
-  return 'Campus Student';
+  return fallback;
 }
 
 export function LoginPage({ portal }: { portal: PortalSlug }) {
@@ -148,7 +155,7 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const initialTab = cfg.allowSignup && searchParams.get('tab') === 'signup' ? 'signup' : 'login';
+  const initialTab = searchParams.get('tab') === 'signup' ? 'signup' : 'login';
   const [tab, setTab] = useState<'login' | 'signup'>(initialTab);
   const [method, setMethod] = useState<'email' | 'phone'>('email');
 
@@ -176,9 +183,8 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
     }
   }, [user, navigate]);
 
-  // Reset form state smoothly when switching portals
   useEffect(() => {
-    const requestedSignup = cfg.allowSignup && searchParams.get('tab') === 'signup';
+    const requestedSignup = searchParams.get('tab') === 'signup';
     setTab(requestedSignup ? 'signup' : 'login');
     setMethod('email');
     setError(null);
@@ -186,14 +192,12 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
     setOtp('');
     setPassword('');
     setEmail('');
-  }, [portal, cfg.allowSignup, searchParams]);
+  }, [portal, searchParams]);
 
-  // Warm backend silently on mount
   useEffect(() => {
     fetch(`${API_BASE}/health`, { method: 'GET', mode: 'cors' }).catch(() => {});
   }, []);
 
-  // Check whether live SMS OTP gateway is configured when student opens Phone OTP
   useEffect(() => {
     if (!cfg.allowPhoneOtp || method !== 'phone' || otpStatus.checked) return;
     apiFetch<{ configured: boolean; provider: string }>('/api/v1/auth/otp/status')
@@ -207,31 +211,34 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
     return () => window.clearTimeout(t);
   }, [otpCooldown]);
 
-  const emailTrimmed = email.trim().toLowerCase();
-  const domainValid = useMemo(() => {
-    if (!emailTrimmed) return null;
-    return emailTrimmed.endsWith(cfg.domain) && emailTrimmed.length > cfg.domain.length;
-  }, [emailTrimmed, cfg.domain]);
+  const emailNormalized = email.trim().toLowerCase();
+  const basicEmailValid = useMemo(() => {
+    if (!emailNormalized) return null;
+    return isLiberalEmailValid(emailNormalized);
+  }, [emailNormalized]);
+
+  const studentSignupDomainOk = useMemo(() => {
+    if (!cfg.strictGmailOnSignup || tab !== 'signup' || !emailNormalized) return true;
+    return emailNormalized.endsWith('@gmail.com') && emailNormalized.length > '@gmail.com'.length;
+  }, [cfg.strictGmailOnSignup, tab, emailNormalized]);
 
   const switchTab = (next: 'login' | 'signup') => {
     setTab(next);
     setMethod('email');
     setError(null);
-    if (cfg.allowSignup) {
-      setSearchParams(next === 'signup' ? { tab: 'signup' } : {}, { replace: true });
-    }
+    setSearchParams(next === 'signup' ? { tab: 'signup' } : {}, { replace: true });
   };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!domainValid) {
-      setError(`${cfg.label} accounts must use a ${cfg.domain} email (example: ${cfg.exampleEmail}).`);
+    if (!isLiberalEmailValid(emailNormalized)) {
+      setError(`Please enter a valid email address (e.g., ${cfg.exampleEmail}).`);
       return;
     }
     setBusy(true);
     try {
-      const loggedIn = await login(emailTrimmed, password, cfg.role);
+      const loggedIn = await login(emailNormalized, password, cfg.role);
       showToast({ title: `Welcome back, ${loggedIn.full_name}`, tone: 'success' });
       navigate(defaultRouteForRole(loggedIn.role));
     } catch (err: any) {
@@ -244,20 +251,28 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
   const handleCreateAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!domainValid) {
-      setError(`Students must register using a @gmail.com email (example: ${cfg.exampleEmail}).`);
+    if (!isLiberalEmailValid(emailNormalized)) {
+      setError(`Please enter a valid email address (e.g., ${cfg.exampleEmail}).`);
+      return;
+    }
+    if (cfg.strictGmailOnSignup && !emailNormalized.endsWith('@gmail.com')) {
+      setError('Student accounts must use a @gmail.com email address (case-insensitive).');
+      return;
+    }
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters.');
       return;
     }
     setBusy(true);
     try {
       const created = await register({
-        email: emailTrimmed,
+        email: emailNormalized,
         password,
-        full_name: fullName.trim() || deriveName(emailTrimmed),
-        phone: phone.trim().length >= 10 ? phone.trim() : undefined,
-        role: 'STUDENT',
+        full_name: fullName.trim() || deriveName(emailNormalized, `${cfg.label} User`),
+        phone: phone.replace(/\s+/g, '').length >= 10 ? phone.trim() : undefined,
+        role: cfg.role,
       });
-      showToast({ title: `Account created. Welcome, ${created.full_name}!`, tone: 'success' });
+      showToast({ title: `${cfg.label} account created! Welcome, ${created.full_name}.`, tone: 'success' });
       navigate(defaultRouteForRole(created.role));
     } catch (err: any) {
       setError(err?.message || 'Could not create account.');
@@ -311,13 +326,16 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
           Back to Home
         </Link>
 
-        <nav aria-label="Role login portals" className="inline-flex flex-wrap gap-1 rounded-btn bg-swiggy-white border border-swiggy-border p-1 shadow-swiggy-card">
+        <nav
+          aria-label="Role login portals"
+          className="inline-flex flex-wrap gap-1 rounded-btn bg-swiggy-white border border-swiggy-border p-1 shadow-swiggy-card"
+        >
           {PORTAL_LIST.map((p) => {
             const active = p.slug === portal;
             return (
               <Link
                 key={p.slug}
-                to={`/login/${p.slug}`}
+                to={`/login/${p.slug}${tab === 'signup' ? '?tab=signup' : ''}`}
                 className={`rounded-[7px] px-3 py-1.5 text-[12.5px] font-bold transition-colors ${
                   active
                     ? 'bg-swiggy-orange text-white'
@@ -352,9 +370,10 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
 
             <div className="rounded-btn bg-black/15 border border-white/15 px-3.5 py-2.5 text-[12.5px] text-white/95">
               <div className="text-[10.5px] font-bold uppercase tracking-wider text-white/70">
-                Required Email Domain
+                Email Format
               </div>
-              <div className="font-mono font-bold mt-0.5">{cfg.domain} (e.g., {cfg.exampleEmail})</div>
+              <div className="font-mono font-bold mt-0.5">{cfg.emailHint}</div>
+              <div className="text-[11.5px] text-white/75 mt-0.5">Example: {cfg.exampleEmail}</div>
             </div>
 
             <ul className="space-y-2.5 text-[13px] text-white/90">
@@ -369,50 +388,42 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
 
           <div className="flex items-center gap-2 text-[12px] text-white/75 pt-4 border-t border-white/15">
             <ShieldCheck className="h-4 w-4 shrink-0" />
-            Protected role-based access
+            Separate {cfg.label.toLowerCase()} login &amp; account creation
           </div>
         </div>
 
         {/* Right Auth Form */}
         <div className="lg:col-span-7 p-6 sm:p-9 flex flex-col justify-center">
           <div className="w-full max-w-md mx-auto space-y-5">
-            {cfg.allowSignup ? (
-              <div className="flex rounded-btn bg-swiggy-bg-grey p-1 border border-swiggy-border" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'login'}
-                  onClick={() => switchTab('login')}
-                  className={`flex-1 rounded-[7px] py-2.5 text-[13.5px] font-bold ${
-                    tab === 'login'
-                      ? 'bg-swiggy-white text-swiggy-orange shadow-swiggy-card'
-                      : 'text-swiggy-text-secondary hover:text-swiggy-navy'
-                  }`}
-                >
-                  Login
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'signup'}
-                  onClick={() => switchTab('signup')}
-                  className={`flex-1 rounded-[7px] py-2.5 text-[13.5px] font-bold ${
-                    tab === 'signup'
-                      ? 'bg-swiggy-white text-swiggy-orange shadow-swiggy-card'
-                      : 'text-swiggy-text-secondary hover:text-swiggy-navy'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <h2 className="text-[22px] font-extrabold text-swiggy-navy">Login to {cfg.label}</h2>
-                <p className="text-[13px] text-swiggy-text-secondary">
-                  Use your authorized <strong className="font-mono">{cfg.domain}</strong> credentials.
-                </p>
-              </div>
-            )}
+            {/* Every role gets separate Login and Create Account tabs */}
+            <div className="flex rounded-btn bg-swiggy-bg-grey p-1 border border-swiggy-border" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'login'}
+                onClick={() => switchTab('login')}
+                className={`flex-1 rounded-[7px] py-2.5 text-[13.5px] font-bold ${
+                  tab === 'login'
+                    ? 'bg-swiggy-white text-swiggy-orange shadow-swiggy-card'
+                    : 'text-swiggy-text-secondary hover:text-swiggy-navy'
+                }`}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'signup'}
+                onClick={() => switchTab('signup')}
+                className={`flex-1 rounded-[7px] py-2.5 text-[13.5px] font-bold ${
+                  tab === 'signup'
+                    ? 'bg-swiggy-white text-swiggy-orange shadow-swiggy-card'
+                    : 'text-swiggy-text-secondary hover:text-swiggy-navy'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
 
             {error && (
               <div
@@ -423,29 +434,27 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
               </div>
             )}
 
-            {/* Login with Email */}
+            {/* Login with Email (case-insensitive, liberal across all roles) */}
             {tab === 'login' && method === 'email' && (
-              <form onSubmit={handleLogin} className="space-y-4">
+              <form onSubmit={handleLogin} noValidate className="space-y-4">
                 <div className="space-y-1.5">
                   <Input
                     id="login-email"
                     label={`${cfg.label} Email`}
-                    type="email"
+                    type="text"
+                    inputMode="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); setError(null); }}
                     placeholder={cfg.exampleEmail}
                   />
-                  {domainValid === true && (
-                    <p className="text-[11.5px] font-semibold text-swiggy-green-dark flex items-center gap-1">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Valid {cfg.domain} email
-                    </p>
-                  )}
-                  {domainValid === false && (
+                  {basicEmailValid === false && (
                     <p className="text-[11.5px] font-semibold text-swiggy-red-dark">
-                      Must end with <span className="font-mono">{cfg.domain}</span> (e.g., {cfg.exampleEmail})
+                      Enter a valid email containing &ldquo;@&rdquo; (e.g., {cfg.exampleEmail}).
                     </p>
                   )}
                 </div>
@@ -473,7 +482,7 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
                 </div>
 
                 <Button type="submit" fullWidth className="h-12 text-[15px]" disabled={busy}>
-                  {busy ? 'Logging in...' : 'Login'}
+                  {busy ? 'Logging in...' : `${cfg.label} Login`}
                   <ArrowRight className="h-4 w-4" />
                 </Button>
 
@@ -504,7 +513,7 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
                     <p className="text-swiggy-text-body leading-relaxed">
                       Real phone OTP requires an SMS provider (<strong>Supabase Phone Auth</strong>,{' '}
                       <strong>MSG91</strong>, <strong>Firebase</strong>, or <strong>Twilio Verify</strong>)
-                      connected to this server. Please login with your <span className="font-mono">@gmail.com</span> email for now.
+                      connected to this server. Please login with your email for now.
                     </p>
                   </Card>
                 )}
@@ -567,9 +576,9 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
               </div>
             )}
 
-            {/* Create Account (Student only, @gmail.com) */}
-            {tab === 'signup' && cfg.allowSignup && (
-              <form onSubmit={handleCreateAccount} className="space-y-3.5">
+            {/* Create Account — available separately on EVERY role portal */}
+            {tab === 'signup' && (
+              <form onSubmit={handleCreateAccount} noValidate className="space-y-3.5">
                 <Input
                   id="reg-name"
                   label="Full Name"
@@ -578,22 +587,31 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Vishal"
+                  placeholder={`Vishal (${cfg.label})`}
                 />
                 <div className="space-y-1">
                   <Input
                     id="reg-email"
-                    label="Gmail Address"
-                    type="email"
+                    label={`${cfg.label} Email`}
+                    type="text"
+                    inputMode="email"
                     autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
                     required
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); setError(null); }}
-                    placeholder="vishal@gmail.com"
+                    placeholder={cfg.exampleEmail}
                   />
-                  {domainValid === false && (
+                  {basicEmailValid === false && (
                     <p className="text-[11.5px] font-semibold text-swiggy-red-dark">
-                      Students must use a <span className="font-mono">@gmail.com</span> email address.
+                      Enter a valid email containing &ldquo;@&rdquo; (e.g., {cfg.exampleEmail}).
+                    </p>
+                  )}
+                  {basicEmailValid && !studentSignupDomainOk && (
+                    <p className="text-[11.5px] font-semibold text-swiggy-red-dark">
+                      Student accounts must use a <span className="font-mono">@gmail.com</span> email (case-insensitive).
                     </p>
                   )}
                 </div>
@@ -629,19 +647,10 @@ export function LoginPage({ portal }: { portal: PortalSlug }) {
                   </button>
                 </div>
                 <Button type="submit" fullWidth className="h-12 text-[15px]" disabled={busy}>
-                  {busy ? 'Creating account...' : 'Create Account'}
+                  {busy ? 'Creating account...' : `Create ${cfg.label} Account`}
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </form>
-            )}
-
-            {!cfg.allowSignup && (
-              <p className="text-[12px] text-swiggy-text-secondary border-t border-swiggy-border pt-4">
-                {cfg.label} accounts are created by BreakBite campus operations. Looking for student ordering?{' '}
-                <Link to="/login/student" className="font-bold text-swiggy-orange hover:underline">
-                  Student Login
-                </Link>
-              </p>
             )}
           </div>
         </div>
