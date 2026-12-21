@@ -12,6 +12,7 @@ import { UserRole } from './types';
 import { LandingPage } from './pages/LandingPage';
 
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })));
 const CampusSetupPage = lazy(() => import('./pages/CampusSetupPage').then((m) => ({ default: m.CampusSetupPage })));
 const StudentHomePage = lazy(() => import('./pages/StudentHomePage').then((m) => ({ default: m.StudentHomePage })));
 const QuickPickMenuPage = lazy(() => import('./pages/QuickPickMenuPage').then((m) => ({ default: m.QuickPickMenuPage })));
@@ -76,6 +77,7 @@ export function App() {
                       <Route path="/login/partner" element={<LoginPage portal="partner" />} />
                       <Route path="/login/gatestaff" element={<LoginPage portal="gatestaff" />} />
                       <Route path="/login/admin" element={<LoginPage portal="admin" />} />
+                      <Route path="/auth/callback" element={<AuthCallbackPage />} />
 
                       {/* Friendly alias redirects */}
                       <Route path="/student/login" element={<Navigate to="/login/student" replace />} />

@@ -39,6 +39,11 @@ class OtpVerifyPayload(BaseModel):
     otp: str = Field(min_length=4, max_length=6)
 
 
+class SupabaseExchangeRequest(BaseModel):
+    access_token: str = Field(min_length=20, max_length=4096)
+    role: Optional[str] = Field(default="STUDENT")
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

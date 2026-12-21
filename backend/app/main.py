@@ -91,7 +91,7 @@ async def health():
     return {
         "status": "ok" if db_connected else "degraded",
         "service": "breakbite-api",
-        "api_version": "auth-liberal-v2",
+        "api_version": "auth-oauth-otp-v3",
         "db_connected": db_connected,
         "db_mode": "sqlite-local" if settings.using_sqlite else "postgresql",
         "db_latency_ms": latency_ms,
