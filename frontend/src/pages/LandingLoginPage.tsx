@@ -3,9 +3,13 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
+  ChefHat,
   Clock,
+  QrCode,
   Timer,
+  Users,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
@@ -13,6 +17,13 @@ import { defaultRouteForRole, useAuth } from '../lib/auth';
 import { Button, Card, Input, useToast } from '../components/ui';
 
 type AuthTab = 'signin' | 'signup';
+
+const ROLE_PORTALS = [
+  { label: 'Student', email: 'ananya@sece.ac.in', icon: Users, color: 'text-swiggy-orange bg-swiggy-orange-tint' },
+  { label: 'Partner', email: 'spice@partner.breakbite.in', icon: ChefHat, color: 'text-amber-700 bg-amber-50' },
+  { label: 'Gate Staff', email: 'gate@sece.ac.in', icon: QrCode, color: 'text-emerald-700 bg-emerald-50' },
+  { label: 'Admin', email: 'admin@breakbite.in', icon: BarChart3, color: 'text-slate-700 bg-slate-100' },
+];
 
 const SIM_TIMES = ['10:50', '10:58', '11:00', '11:02'] as const;
 
@@ -102,6 +113,24 @@ export function LandingLoginPage() {
     try {
       const loggedIn = await login(email, password);
       showToast({ title: `Welcome back, ${loggedIn.full_name}`, tone: 'success' });
+      navigate(defaultRouteForRole(loggedIn.role));
+    } catch (err: any) {
+      setError(err?.message || 'Sign in failed.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signInWithRole = async (roleEmail: string) => {
+    setError(null);
+    setEmail(roleEmail);
+    setPassword('BreakBite@123');
+    setTab('signin');
+    setUsePhoneOtp(false);
+    setBusy(true);
+    try {
+      const loggedIn = await login(roleEmail, 'BreakBite@123');
+      showToast({ title: `Welcome, ${loggedIn.full_name}`, tone: 'success' });
       navigate(defaultRouteForRole(loggedIn.role));
     } catch (err: any) {
       setError(err?.message || 'Sign in failed.');
@@ -439,6 +468,31 @@ export function LandingLoginPage() {
                 </Button>
               </form>
             )}
+
+            <div className="pt-4 border-t border-swiggy-border space-y-2.5">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-swiggy-text-secondary">
+                Sign in by role
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {ROLE_PORTALS.map((portal) => {
+                  const Icon = portal.icon;
+                  return (
+                    <button
+                      key={portal.email}
+                      type="button"
+                      disabled={busy}
+                      onClick={() => signInWithRole(portal.email)}
+                      className="flex items-center gap-2.5 rounded-btn border border-swiggy-border bg-swiggy-white hover:border-swiggy-orange hover:bg-swiggy-orange-tint/40 p-2.5 text-left transition-colors"
+                    >
+                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${portal.color}`}>
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="text-[13px] font-bold text-swiggy-navy">{portal.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </Card>
         </div>
       </section>
