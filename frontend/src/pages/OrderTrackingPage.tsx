@@ -79,7 +79,7 @@ export function OrderTrackingPage() {
   const reconcileMutation = useMutation({
     mutationFn: () => apiFetch('/api/v1/recovery/reconcile', { method: 'POST' }),
     onSuccess: () => {
-      showToast({ title: 'Order reconciled against MCP history', tone: 'success' });
+      showToast({ title: 'Order status refreshed', tone: 'success' });
       refetch();
     },
   });
@@ -119,11 +119,7 @@ export function OrderTrackingPage() {
 
         <Badge tone={transport === 'POLLING_5S' ? 'yellow' : 'green'}>
           <Wifi className="h-3.5 w-3.5" />
-          {transport === 'SUPABASE_REALTIME'
-            ? 'Supabase Realtime Active'
-            : transport === 'FASTAPI_WS'
-            ? 'Live WebSocket Connected'
-            : '5s Polling Fallback'}
+          Live Updates
         </Badge>
       </div>
 
@@ -136,11 +132,11 @@ export function OrderTrackingPage() {
             <ShieldAlert className="h-5 w-5 text-swiggy-yellow-dark shrink-0 mt-0.5" />
             <div>
               <div className="text-[14px] font-bold text-swiggy-yellow-dark">
-                Ambiguous Checkout (UNKNOWN) — Safe Reconciliation Active
+                Checking Order Confirmation
               </div>
               <p className="text-[13px] text-swiggy-text-body">
                 {order.failure_reason ||
-                  'Checking Swiggy MCP order history before any retry to prevent duplicate billing.'}
+                  'Verifying your order status before retrying to prevent duplicate charges.'}
               </p>
             </div>
           </div>
@@ -149,7 +145,7 @@ export function OrderTrackingPage() {
             disabled={reconcileMutation.isPending}
             onClick={() => reconcileMutation.mutate()}
           >
-            {reconcileMutation.isPending ? 'Reconciling...' : 'Reconcile Against History Now'}
+            {reconcileMutation.isPending ? 'Checking...' : 'Check Order Status'}
           </Button>
         </div>
       )}
@@ -266,11 +262,10 @@ export function OrderTrackingPage() {
         <div className="lg:col-span-5">
           <Card tone="grey" padding="lg" className="text-center space-y-4">
             <h2 className="text-[18px] font-extrabold text-swiggy-navy">
-              Handover Verification Token
+              Pickup Verification Code
             </h2>
-            <Badge tone="yellow">SIMULATED QR / OTP</Badge>
-            <p className="text-[11.5px] text-swiggy-text-secondary">
-              Prototype-only rotating 60s signed QR &amp; 6-digit OTP. Not a live Swiggy or campus-approved gate integration.
+            <p className="text-[12px] text-swiggy-text-secondary">
+              Show this QR code or 6-digit PIN at pickup. Refreshes every 60 seconds.
             </p>
 
             {order.status === 'COLLECTED' ? (
@@ -304,7 +299,7 @@ export function OrderTrackingPage() {
 
                 <Card padding="sm" className="space-y-2">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-swiggy-text-secondary">
-                    6-Digit Handover OTP
+                    6-Digit Pickup PIN
                   </div>
                   <div className="text-[32px] font-bold font-mono tabular-nums tracking-[0.25em] text-swiggy-orange">
                     {tokenData.otp_code}
@@ -314,7 +309,7 @@ export function OrderTrackingPage() {
                     totalSeconds={60}
                     onExpire={() => rotateMutation.mutate()}
                     variant="bar"
-                    label="Token Rotation"
+                    label="Code Refreshes In"
                   />
                 </Card>
 
@@ -324,12 +319,12 @@ export function OrderTrackingPage() {
                   disabled={rotateMutation.isPending || rotatingToken}
                   onClick={() => rotateMutation.mutate()}
                 >
-                  <RefreshCw className={`h-4 w-4 ${rotateMutation.isPending ? 'animate-spin' : ''}`} />
-                  Rotate QR &amp; OTP Now
+                  <RefreshCw className="h-4 w-4" />
+                  Refresh Code
                 </Button>
               </div>
             ) : (
-              <LoadingState label="Generating signed handover token..." />
+              <LoadingState label="Preparing pickup code..." />
             )}
           </Card>
         </div>

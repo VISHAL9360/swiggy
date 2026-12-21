@@ -14,11 +14,11 @@ const STORAGE_KEY = 'breakbite_demo_clock';
 const ClockContext = createContext<ClockContextValue | undefined>(undefined);
 
 export const CLOCK_PRESETS: Array<{ label: string; shortLabel: string; value: string | null; hint: string }> = [
-  { label: 'Live IST', shortLabel: 'Live', value: null, hint: 'Current system time' },
-  { label: '10:50 AM', shortLabel: '10:50', value: '10:50', hint: 'Early Reserve open' },
-  { label: '10:58 AM', shortLabel: '10:58', value: '10:58', hint: 'Safe Quick-Pick (proposal demo)' },
-  { label: '11:00 AM', shortLabel: '11:00', value: '11:00', hint: 'Exact 15-min cutoff' },
-  { label: '11:02 AM', shortLabel: '11:02', value: '11:02', hint: 'After cutoff (blocked)' },
+  { label: 'Live Time', shortLabel: 'Live', value: null, hint: 'Current time' },
+  { label: '10:50 AM', shortLabel: '10:50', value: '10:50', hint: 'Early Reserve' },
+  { label: '10:58 AM', shortLabel: '10:58', value: '10:58', hint: 'Quick-Pick open' },
+  { label: '11:00 AM', shortLabel: '11:00', value: '11:00', hint: 'Last safe minute' },
+  { label: '11:02 AM', shortLabel: '11:02', value: '11:02', hint: 'After cutoff' },
 ];
 
 export function ClockProvider({ children }: { children: React.ReactNode }) {
@@ -54,7 +54,7 @@ export function ClockProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const isSimulated = simulatedTime !== null;
-  const clockLabel = isSimulated ? `${simulatedTime} SIM` : 'Live IST';
+  const clockLabel = isSimulated ? `${simulatedTime}` : 'Live';
   const queryString = isSimulated ? `at_time=${encodeURIComponent(simulatedTime!)}` : '';
 
   return (

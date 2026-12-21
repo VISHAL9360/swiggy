@@ -225,10 +225,6 @@ export function OrderHistoryPage() {
                           Discount: -{formatRs(order.discount)}
                         </div>
                       </div>
-                      <div className="text-[11px] text-swiggy-text-secondary pt-1">
-                        Mode {order.operating_mode} · Idempotency: <code>{order.idempotency_key}</code>
-                        {order.external_mcp_order_id && ` · MCP ID: ${order.external_mcp_order_id}`}
-                      </div>
                     </div>
                   )}
                 </Card>

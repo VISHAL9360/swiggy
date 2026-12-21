@@ -208,20 +208,20 @@ export function CampusSetupPage() {
           >
             {activeCampus?.pickup_points.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name} (Mode {p.mode} · {p.walk_minutes}m walk)
+                {p.name} ({p.walk_minutes}m walk)
               </option>
             ))}
           </Select>
 
           <Select
             id="mode-pref"
-            label="Pickup Fallback Mode"
+            label="Preferred Pickup Option"
             value={preferredMode}
             onChange={(e) => setPreferredMode(e.target.value)}
           >
-            <option value="AUTO">AUTO (Mode A → B → C → D ladder)</option>
-            <option value="GATE_ONLY">Prefer Gate Bay (Mode A)</option>
-            <option value="EXTERNAL">External Point (Mode B)</option>
+            <option value="AUTO">Auto (Best available pickup point)</option>
+            <option value="GATE_ONLY">Main Campus Gate</option>
+            <option value="EXTERNAL">Nearby Verified Pickup Point</option>
           </Select>
         </Card>
 

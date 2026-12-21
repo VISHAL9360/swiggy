@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coffee, Flame, Soup, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { Coffee, Flame, Leaf, Soup, UtensilsCrossed } from 'lucide-react';
 
 export function DishVisual({
   name,
@@ -31,11 +31,11 @@ export function DishVisual({
   if (lower.includes('fries')) {
     bg = 'from-[#FFF4D6] via-[#FFE59E] to-[#FFCF70]';
     Icon = Flame;
-    tag = 'NEW · 2/5 SAMPLES';
+    tag = 'NEW ITEM';
   } else if (lower.includes('sundal')) {
     bg = 'from-[#EEF7EE] via-[#D8EEDB] to-[#C0E3C5]';
-    Icon = Sparkles;
-    tag = 'AWAITING DATA';
+    Icon = Leaf;
+    tag = 'CAMPUS SNACK';
   } else if (lower.includes('rice') || lower.includes('chilli')) {
     bg = 'from-[#FFEFE4] via-[#FFD8BF] to-[#FFC099]';
     Icon = Soup;

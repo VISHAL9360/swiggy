@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
@@ -13,7 +13,6 @@ import {
   Plus,
   Search,
   ShoppingBag,
-  Sparkles,
   Store,
   X,
   XCircle,
@@ -132,29 +131,28 @@ export function QuickPickMenuPage() {
       queryClient.invalidateQueries({ queryKey: ['active-hold'] });
       cart.clearCart();
       showToast({
-        title: 'Internal Slot Hold Locked (2:00)',
-        description: 'Reserves prototype slot capacity only — not a live kitchen or rider.',
+        title: 'Slot Reserved for 2 Minutes',
+        description: 'Complete checkout before the timer ends.',
         tone: 'success',
       });
       navigate('/student/cart');
     },
     onError: (err: any) => {
-      setHoldError(err?.message || 'Could not acquire internal slot hold.');
+      setHoldError(err?.message || 'Could not reserve slot.');
     },
   });
 
-  if (isLoading) return <LoadingState label="Evaluating BreakClock P90 feasibility..." />;
+  if (isLoading) return <LoadingState label="Checking menu availability for your break..." />;
   if (error || !data) {
     return (
       <EmptyState
-        title="Quick-Pick menu unavailable"
+        title="Menu unavailable"
         description={(error as any)?.message || 'Please check your break timetable.'}
       />
     );
   }
 
   const totalHidden = data.restaurants.reduce((acc, r) => acc + r.hidden_count, 0);
-  const totalWithheld = data.restaurants.reduce((acc, r) => acc + (r.withheld_count || 0), 0);
   const pickupPoints = activeCampus?.pickup_points || [];
 
   const handleModeSwitch = (mode: 'QUICK_PICK' | 'EARLY_RESERVE' | 'ALL') => {
@@ -164,25 +162,16 @@ export function QuickPickMenuPage() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in-up">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
-              Break-Timed Menu
-            </h1>
-            <Badge tone={data.clock_mode === 'SIMULATED' ? 'yellow' : 'green'}>
-              <Clock className="h-3 w-3" />
-              {data.reference_hhmm} IST ({data.clock_mode})
-            </Badge>
-            <Badge tone={data.operating_mode.mode === 'A' ? 'green' : data.operating_mode.mode === 'B' ? 'yellow' : 'red'}>
-              Mode {data.operating_mode.mode}
-            </Badge>
-          </div>
+          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
+            Campus Menu
+          </h1>
           <p className="text-[13.5px] text-swiggy-text-secondary mt-1">
             {data.break_window.label} ({data.break_window.start_time} – {data.break_window.end_time}) ·
-            All pilot SKUs ≤ ₹100 · Full payable total shown upfront · MCP: <strong>{data.mcp_mode}</strong>
+            Fresh meals under ₹100 · Ready before your next class
           </p>
         </div>
 
@@ -191,7 +180,7 @@ export function QuickPickMenuPage() {
           {[
             { key: 'QUICK_PICK', label: 'Quick-Pick' },
             { key: 'EARLY_RESERVE', label: 'Early Reserve' },
-            { key: 'ALL', label: `All (${totalHidden} suppressed)` },
+            { key: 'ALL', label: `All Items (${totalHidden} unavailable)` },
           ].map((tab) => (
             <button
               key={tab.key}
@@ -217,17 +206,17 @@ export function QuickPickMenuPage() {
         >
           <XCircle className="h-5 w-5 shrink-0" />
           <span>
-            <strong>Mode D Active — Timed Offers Suspended:</strong> {data.operating_mode.reason}
+            <strong>Timed Ordering Paused:</strong> {data.operating_mode.reason}
           </span>
         </div>
       )}
 
-      {/* Control Bar: Break, Pickup Point, Search, Veg Filter, Suppressed Toggle */}
+      {/* Control Bar */}
       <Card padding="sm" className="space-y-3">
         <div className="grid gap-3 md:grid-cols-3">
           <Select
             id="qp-break"
-            label="Target Break Window"
+            label="Break Window"
             value={data.break_window.id}
             onChange={(e) => setSearchParams({ break_id: e.target.value, mode: windowMode })}
           >
@@ -240,13 +229,13 @@ export function QuickPickMenuPage() {
 
           <Select
             id="qp-pp"
-            label="Handover Point"
+            label="Pickup Point"
             value={pickupPointId || data.pickup_point?.id || ''}
             onChange={(e) => setPickupPointId(e.target.value)}
           >
             {pickupPoints.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.name.includes(`Mode ${p.mode}`) ? p.name : `${p.name} (Mode ${p.mode})`}
+                {p.name.replace(/\s*\(Mode [A-D]\)/g, '')}
               </option>
             ))}
           </Select>
@@ -294,9 +283,7 @@ export function QuickPickMenuPage() {
             onClick={() => setShowHidden((s) => !s)}
           >
             {showHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-            {showHidden
-              ? 'Hide suppressed items'
-              : `Inspect suppressed (${totalHidden} · ${totalWithheld} withheld)`}
+            {showHidden ? 'Hide unavailable items' : `Show unavailable (${totalHidden})`}
           </Button>
         </div>
       </Card>
@@ -311,7 +298,7 @@ export function QuickPickMenuPage() {
         </div>
       )}
 
-      {/* Restaurant Sections with 2-Column Swiggy Menu Cards */}
+      {/* Restaurant Sections */}
       <div className="space-y-6">
         {data.restaurants.map((rest) => {
           const liveSlot = slotLiveOverrides[rest.slot.id];
@@ -332,7 +319,6 @@ export function QuickPickMenuPage() {
 
           return (
             <Card key={rest.id} padding="none" className="overflow-hidden">
-              {/* Restaurant Header Bar */}
               <div className="border-b border-swiggy-border bg-swiggy-white px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="flex h-11 w-11 items-center justify-center rounded-card bg-swiggy-orange-tint text-swiggy-orange shrink-0">
@@ -340,53 +326,25 @@ export function QuickPickMenuPage() {
                   </div>
                   <div>
                     <h2 className="text-[19px] font-extrabold text-swiggy-navy">{rest.name}</h2>
-                    <p className="text-[12px] text-swiggy-text-secondary">
-                      {rest.cuisine} · Weakest capacity link:{' '}
-                      <strong className="text-swiggy-orange">{rest.slot.limiting_label || 'Kitchen'}</strong>
-                    </p>
+                    <p className="text-[12px] text-swiggy-text-secondary">{rest.cuisine}</p>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <StatusPill status={slotStatus} />
                   <Badge tone={remainingCapacity > 2 ? 'green' : remainingCapacity > 0 ? 'yellow' : 'red'}>
-                    {remainingCapacity} / {rest.slot.capacity} left
+                    {remainingCapacity} / {rest.slot.capacity} spots left
                   </Badge>
-                  {rest.hidden_count > 0 && !showHidden && (
-                    <span className="text-[11.5px] font-semibold text-swiggy-text-secondary">
-                      {rest.hidden_count} suppressed
-                    </span>
-                  )}
                 </div>
               </div>
 
-              {/* 5-Factor Auto-Slot Micro-Strip */}
-              {rest.slot.capacity_factors && (
-                <div className="bg-swiggy-bg-grey border-b border-swiggy-border px-5 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-swiggy-text-secondary">
-                  <span className="font-bold text-swiggy-navy">Auto-Slot Cap = min(</span>
-                  {Object.entries(rest.slot.capacity_factors).map(([k, v]) => {
-                    const isMin = rest.slot.limiting_factors?.map((x) => x.toLowerCase()).includes(k);
-                    return (
-                      <span
-                        key={k}
-                        className={`capitalize tabular-nums ${isMin ? 'font-extrabold text-swiggy-orange' : ''}`}
-                      >
-                        {k}: {v}
-                      </span>
-                    );
-                  })}
-                  <span className="font-bold text-swiggy-navy">) − {rest.slot.held_count} held − {rest.slot.confirmed_count} confirmed</span>
-                </div>
-              )}
-
-              {/* Menu Item Grid */}
               {filteredItems.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <p className="text-[14px] font-semibold text-swiggy-text-primary">
-                    No feasible items match your filters at {data.reference_hhmm} IST.
+                    No dishes available for this break at {data.reference_hhmm} IST.
                   </p>
                   <p className="text-[12.5px] text-swiggy-text-secondary">
-                    Try switching the Demo Clock to <strong>10:58</strong>, selecting Lunch Break, or toggling suppressed items.
+                    Try switching the time selector above, picking Lunch Break, or showing unavailable items.
                   </p>
                 </div>
               ) : (
@@ -407,7 +365,6 @@ export function QuickPickMenuPage() {
                             : 'border-swiggy-red-border/70 bg-swiggy-bg-grey/50'
                         }`}
                       >
-                        {/* Info Column */}
                         <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
                           <div className="space-y-1.5">
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -437,7 +394,7 @@ export function QuickPickMenuPage() {
                                 {formatRs(item.price)}
                               </span>
                               <span className="text-[11px] font-semibold text-swiggy-text-secondary">
-                                Full payable ~{formatRs(item.estimated_payable_total || item.price + 4)}
+                                Total ~{formatRs(item.estimated_payable_total || item.price + 4)}
                               </span>
                             </div>
 
@@ -447,27 +404,21 @@ export function QuickPickMenuPage() {
                           </div>
 
                           <div className="space-y-1.5 pt-1">
-                            {/* BreakClock Status Badge */}
                             <div className="flex flex-wrap items-center gap-1.5">
                               {item.feasible ? (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-swiggy-green-tint border border-swiggy-green-border px-2 py-0.5 text-[10.5px] font-extrabold text-swiggy-green-dark tabular-nums">
-                                  <Sparkles className="h-3 w-3" />
-                                  Safe till {item.latest_safe_order_hhmm} · {item.total_required_minutes}m
+                                  <Clock className="h-3 w-3" />
+                                  Order by {item.latest_safe_order_hhmm} · {item.total_required_minutes}m
                                 </span>
-                              ) : item.breakclock_status === 'WITHHELD_THIN_SAMPLE' ? (
+                              ) : isWithheld ? (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-swiggy-yellow-tint border border-swiggy-yellow-border px-2 py-0.5 text-[10.5px] font-extrabold text-swiggy-yellow-dark">
                                   <AlertTriangle className="h-3 w-3" />
-                                  Thin sample ({item.prep_sample_count}/{item.min_required_samples})
-                                </span>
-                              ) : item.breakclock_status === 'WITHHELD_MISSING_DATA' ? (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-swiggy-yellow-tint border border-swiggy-yellow-border px-2 py-0.5 text-[10.5px] font-extrabold text-swiggy-yellow-dark">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Missing telemetry
+                                  Prep time unconfirmed
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-md bg-swiggy-red-tint border border-swiggy-red-border px-2 py-0.5 text-[10.5px] font-extrabold text-swiggy-red-dark tabular-nums">
                                   <XCircle className="h-3 w-3" />
-                                  {item.total_required_minutes ? `Needs ${item.total_required_minutes}m · Hidden` : 'Blocked'}
+                                  {item.total_required_minutes ? `Takes ${item.total_required_minutes}m · Won't fit` : 'Unavailable'}
                                 </span>
                               )}
 
@@ -477,7 +428,7 @@ export function QuickPickMenuPage() {
                                 className="inline-flex items-center gap-1 rounded-md border border-swiggy-border bg-white hover:border-swiggy-orange px-2 py-0.5 text-[10.5px] font-bold text-swiggy-navy"
                               >
                                 <Info className="h-3 w-3 text-swiggy-orange" />
-                                Details
+                                Timing
                               </button>
                             </div>
 
@@ -492,20 +443,18 @@ export function QuickPickMenuPage() {
                                 }
                                 className="text-[11px] font-bold text-swiggy-orange hover:underline text-left"
                               >
-                                Try {item.next_feasible_break.label} ({item.next_feasible_break.start_time}) · Safe till{' '}
-                                {item.next_feasible_break.latest_safe_hhmm} →
+                                Available for {item.next_feasible_break.label} ({item.next_feasible_break.start_time}) →
                               </button>
                             )}
                           </div>
                         </div>
 
-                        {/* Photo + Floating Swiggy ADD Button */}
                         <div className="relative w-28 sm:w-32 shrink-0 flex flex-col items-center">
                           <button
                             type="button"
                             onClick={() => setSelectedItem({ item, restaurant: rest })}
                             className="w-full h-28 sm:h-32 rounded-card overflow-hidden border border-swiggy-border focus:outline-none"
-                            aria-label={`View BreakClock details for ${item.name}`}
+                            aria-label={`View timing details for ${item.name}`}
                           >
                             <DishVisual
                               name={item.name}
@@ -550,7 +499,7 @@ export function QuickPickMenuPage() {
                               )
                             ) : (
                               <span className="inline-flex h-8 w-full items-center justify-center rounded-btn border border-swiggy-border bg-swiggy-bg-grey text-[10px] font-extrabold text-swiggy-text-secondary">
-                                {slotFull ? 'SLOT FULL' : isWithheld ? 'WITHHELD' : 'HIDDEN'}
+                                {slotFull ? 'SLOT FULL' : 'UNAVAILABLE'}
                               </span>
                             )}
                           </div>
@@ -565,17 +514,15 @@ export function QuickPickMenuPage() {
         })}
       </div>
 
-      {/* Persistent Swiggy Floating Cart Bar */}
+      {/* Floating Cart Bar */}
       {cart.totalQty > 0 && (
         <div className="sticky bottom-16 md:bottom-4 z-30 rounded-card border border-swiggy-navy bg-swiggy-navy text-white px-4 sm:px-5 py-3.5 shadow-swiggy-hover flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-bold text-swiggy-orange-soft">
-              {cart.restaurantName} · Draft saved locally (internal hold locks on click)
-            </div>
+            <div className="text-[11px] font-bold text-swiggy-orange-soft">{cart.restaurantName}</div>
             <div className="text-[15.5px] font-extrabold tabular-nums">
               {cart.totalQty} item{cart.totalQty > 1 ? 's' : ''} · {formatRs(cart.subtotal)}{' '}
               <span className="text-[12px] font-semibold text-white/75">
-                (Est. payable {formatRs(cart.estimatedPayable)})
+                (Est. total {formatRs(cart.estimatedPayable)})
               </span>
             </div>
           </div>
@@ -593,18 +540,18 @@ export function QuickPickMenuPage() {
               onClick={() => holdMutation.mutate()}
             >
               <ShoppingBag className="h-4 w-4" />
-              {holdMutation.isPending ? 'Locking Hold...' : 'Lock 2:00 Internal Hold →'}
+              {holdMutation.isPending ? 'Reserving Slot...' : 'Continue to Checkout →'}
             </Button>
           </div>
         </div>
       )}
 
-      {/* Item Details & BreakClock Breakdown Modal (portaled to body for true viewport centering) */}
+      {/* Item Timing & Price Modal */}
       {selectedItem && createPortal(
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${selectedItem.item.name} BreakClock details`}
+          aria-label={`${selectedItem.item.name} timing details`}
           className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-black/55 p-0 sm:p-4 backdrop-blur-[2px]"
           onClick={() => setSelectedItem(null)}
         >
@@ -646,70 +593,42 @@ export function QuickPickMenuPage() {
 
               <p className="text-[13px] text-swiggy-text-body">{selectedItem.item.description}</p>
 
-              {/* BreakClock Stacked Breakdown */}
               <Card tone="grey" padding="sm" className="space-y-2.5">
                 <div className="flex items-center justify-between text-[12px]">
-                  <span className="font-extrabold text-swiggy-navy">BreakClock P90 Pipeline (No LLM)</span>
+                  <span className="font-extrabold text-swiggy-navy">Delivery Timing Breakdown</span>
                   <span className="font-bold tabular-nums text-swiggy-orange">
                     {selectedItem.item.total_required_minutes !== null
-                      ? `${selectedItem.item.total_required_minutes}m req / ${Math.max(0, selectedItem.item.minutes_remaining)}m left`
-                      : 'Withheld'}
+                      ? `${selectedItem.item.total_required_minutes}m needed · ${Math.max(0, selectedItem.item.minutes_remaining)}m left`
+                      : 'Time unconfirmed'}
                   </span>
                 </div>
 
                 {selectedItem.item.total_required_minutes !== null && !selectedItem.item.telemetry_missing ? (
                   <>
                     <div className="flex h-3 w-full overflow-hidden rounded-full bg-white border border-swiggy-border">
-                      <div
-                        className="bg-swiggy-orange h-full"
-                        style={{ width: `${((selectedItem.item.p90_prep_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }}
-                        title="P90 Prep"
-                      />
-                      <div
-                        className="bg-swiggy-navy h-full"
-                        style={{ width: `${((selectedItem.item.p90_travel_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }}
-                        title="P90 Route"
-                      />
-                      <div
-                        className="bg-swiggy-yellow h-full"
-                        style={{ width: `${((selectedItem.item.staging_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }}
-                        title="Staging"
-                      />
-                      <div
-                        className="bg-swiggy-green h-full"
-                        style={{ width: `${((selectedItem.item.margin_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }}
-                        title="Safety Margin"
-                      />
+                      <div className="bg-swiggy-orange h-full" style={{ width: `${((selectedItem.item.p90_prep_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }} />
+                      <div className="bg-swiggy-navy h-full" style={{ width: `${((selectedItem.item.p90_travel_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }} />
+                      <div className="bg-swiggy-yellow h-full" style={{ width: `${((selectedItem.item.staging_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }} />
+                      <div className="bg-swiggy-green h-full" style={{ width: `${((selectedItem.item.margin_minutes || 0) / selectedItem.item.total_required_minutes) * 100}%` }} />
                     </div>
                     <div className="grid grid-cols-4 gap-2 text-[11px] tabular-nums">
                       <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-orange mr-1" />Prep: <strong>{selectedItem.item.p90_prep_minutes}m</strong></div>
-                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-navy mr-1" />Route: <strong>{selectedItem.item.p90_travel_minutes}m</strong></div>
-                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-yellow mr-1" />Stage: <strong>{selectedItem.item.staging_minutes}m</strong></div>
-                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-green mr-1" />Margin: <strong>{selectedItem.item.margin_minutes}m</strong></div>
+                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-navy mr-1" />Delivery: <strong>{selectedItem.item.p90_travel_minutes}m</strong></div>
+                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-yellow mr-1" />Drop: <strong>{selectedItem.item.staging_minutes}m</strong></div>
+                      <div><span className="inline-block h-2 w-2 rounded-full bg-swiggy-green mr-1" />Buffer: <strong>{selectedItem.item.margin_minutes}m</strong></div>
                     </div>
                   </>
                 ) : (
                   <p className="text-[12px] font-semibold text-swiggy-yellow-dark">
-                    Timing data unavailable — BreakClock suspends the timed promise rather than inventing an ETA.
+                    Preparation time is not yet confirmed for this item.
                   </p>
                 )}
-
-                <div className="pt-2 border-t border-swiggy-border text-[11.5px] text-swiggy-text-secondary">
-                  <strong>Reason:</strong> {selectedItem.item.reason}
-                </div>
-                <div className="text-[11px] text-swiggy-text-secondary tabular-nums">
-                  Observed prep samples: <strong>{selectedItem.item.prep_sample_count}/{selectedItem.item.min_required_samples}</strong> required
-                  {selectedItem.item.prep_samples?.length
-                    ? ` (${selectedItem.item.prep_samples.join(', ')} min)`
-                    : ' (none logged)'}
-                </div>
               </Card>
 
-              {/* Upfront Full Payable Price */}
               <div className="rounded-card border border-swiggy-border p-3.5 text-[12.5px] space-y-1.5 tabular-nums">
-                <div className="font-extrabold text-swiggy-navy mb-1">Full Payable Preview (SIMULATED Quote)</div>
+                <div className="font-extrabold text-swiggy-navy mb-1">Price Breakdown</div>
                 <div className="flex justify-between"><span>Item Price</span><span>{formatRs(selectedItem.item.price)}</span></div>
-                <div className="flex justify-between"><span>Wave Rider Fee (shared)</span><span>{formatRs(selectedItem.item.estimated_delivery_fee || 6)}</span></div>
+                <div className="flex justify-between"><span>Delivery Fee</span><span>{formatRs(selectedItem.item.estimated_delivery_fee || 6)}</span></div>
                 <div className="flex justify-between"><span>Platform Fee</span><span>{formatRs(selectedItem.item.estimated_platform_fee || 2)}</span></div>
                 <div className="flex justify-between text-swiggy-green font-semibold"><span>Wave Discount</span><span>−{formatRs(selectedItem.item.estimated_discount || 4)}</span></div>
                 <div className="flex justify-between pt-1.5 border-t border-swiggy-border font-extrabold text-[14px] text-swiggy-navy">
@@ -736,7 +655,7 @@ export function QuickPickMenuPage() {
                     }}
                   >
                     <Plus className="h-4 w-4" />
-                    Add to Draft Cart
+                    Add to Cart
                   </Button>
                 )}
               </div>

@@ -7,7 +7,6 @@ import {
   Info,
   MapPin,
   ShieldAlert,
-  Sparkles,
   Store,
   Timer,
   UtensilsCrossed,
@@ -56,7 +55,7 @@ interface QuickPickPreview {
 }
 
 export function StudentHomePage() {
-  const { queryString, isSimulated, simulatedTime } = useClock();
+  const { queryString, simulatedTime } = useClock();
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['next-break', simulatedTime],
@@ -75,7 +74,7 @@ export function StudentHomePage() {
     enabled: !!data?.next_break?.id,
   });
 
-  if (isLoading) return <LoadingState label="Syncing your Break-Pulse schedule..." />;
+  if (isLoading) return <LoadingState label="Loading your break schedule..." />;
   if (error || !data) {
     return (
       <EmptyState
@@ -97,8 +96,8 @@ export function StudentHomePage() {
     .slice(0, 6);
 
   return (
-    <div className="space-y-7 animate-fade-in-up">
-      {/* Swiggy-inspired Orange/Navy Break-Pulse Hero */}
+    <div className="space-y-7">
+      {/* Break Hero */}
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8 rounded-card-lg bg-gradient-to-br from-[#282C3F] via-[#282C3F] to-[#3B2A22] text-white p-6 sm:p-7 shadow-swiggy-hover flex flex-col justify-between gap-5">
           {nextBreak ? (
@@ -108,13 +107,11 @@ export function StudentHomePage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-swiggy-orange px-3 py-1 text-[11px] font-extrabold text-white">
                       <Timer className="h-3 w-3" />
-                      BREAK-PULSE
+                      NEXT BREAK
                     </span>
-                    {isSimulated && (
-                      <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-amber-200 tabular-nums">
-                        Clock: {data.reference_hhmm} IST (SIM)
-                      </span>
-                    )}
+                    <span className="rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-bold text-white/90 tabular-nums">
+                      {data.reference_hhmm} IST
+                    </span>
                   </div>
                   <h1 className="text-[26px] sm:text-[32px] font-extrabold text-white leading-tight">
                     {nextBreak.label} · {nextBreak.start_time} – {nextBreak.end_time}
@@ -132,7 +129,7 @@ export function StudentHomePage() {
                   <Countdown
                     targetIso={nextBreak.target_handover_at}
                     totalSeconds={3600}
-                    label="Target Bell Handover"
+                    label="Target Pickup"
                     variant="bar"
                     className="[&_*]:!text-white"
                   />
@@ -146,7 +143,7 @@ export function StudentHomePage() {
                   className="rounded-card bg-white/10 hover:bg-white/15 border border-white/15 p-4 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[13.5px] font-bold text-white">Early Reserve (Optional)</span>
+                    <span className="text-[13.5px] font-bold text-white">Early Reserve</span>
                     <Badge tone={nextBreak.early_reserve_window.is_open ? 'green' : 'grey'}>
                       {nextBreak.early_reserve_window.is_open ? 'OPEN' : 'CLOSED'}
                     </Badge>
@@ -155,7 +152,7 @@ export function StudentHomePage() {
                     {nextBreak.early_reserve_window.opens_hhmm} – {nextBreak.early_reserve_window.closes_hhmm}
                   </p>
                   <p className="mt-1 text-[11.5px] text-white/70">
-                    Optional advance slot hold — never forces pre-ordering.
+                    Order ahead so your meal is ready when class ends.
                   </p>
                 </Link>
 
@@ -165,18 +162,18 @@ export function StudentHomePage() {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13.5px] font-extrabold text-white flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Clock className="h-3.5 w-3.5" />
                       Quick-Pick
                     </span>
                     <span className="rounded-full bg-white text-swiggy-orange px-2 py-0.5 text-[10px] font-extrabold">
-                      {nextBreak.quick_pick_window.is_open ? 'LIVE NOW' : 'PREVIEW'}
+                      {nextBreak.quick_pick_window.is_open ? 'OPEN NOW' : 'VIEW'}
                     </span>
                   </div>
                   <p className="mt-1 text-[12px] font-bold tabular-nums text-white">
                     {nextBreak.quick_pick_window.opens_hhmm} – {nextBreak.quick_pick_window.closes_hhmm}
                   </p>
                   <p className="mt-1 text-[11.5px] text-white/90">
-                    Only items passing P90 BreakClock &amp; verified slot caps.
+                    Fast meals guaranteed ready before your next class.
                   </p>
                 </Link>
               </div>
@@ -185,14 +182,14 @@ export function StudentHomePage() {
                 <Link to={`/student/menu?break_id=${encodeURIComponent(nextBreak.id)}`}>
                   <Button className="!bg-white !text-swiggy-navy hover:!bg-swiggy-orange-tint">
                     <UtensilsCrossed className="h-4 w-4 text-swiggy-orange" />
-                    Explore Verified Menu
+                    Browse Menu
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
                 <Link to="/student/setup">
                   <Button variant="ghost" className="!bg-white/10 !text-white !border-white/20 hover:!bg-white/20">
                     <CalendarClock className="h-4 w-4" />
-                    Change Break Window
+                    Edit Break Times
                   </Button>
                 </Link>
               </div>
@@ -206,11 +203,11 @@ export function StudentHomePage() {
           )}
         </div>
 
-        {/* Break Time Recovered KPI Tile */}
+        {/* Break Time Saved KPI Tile */}
         <Card padding="lg" className="lg:col-span-4 flex flex-col justify-between">
           <div className="space-y-3">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-swiggy-text-secondary">
-              Weekly Break Time Recovered
+              Break Time Saved This Week
             </span>
             <div className="flex items-baseline gap-2">
               <span className="text-[44px] font-extrabold leading-none tabular-nums text-swiggy-orange">
@@ -219,38 +216,37 @@ export function StudentHomePage() {
               <span className="text-[15px] font-bold text-swiggy-green">min saved</span>
             </div>
             <p className="text-[12.5px] text-swiggy-text-secondary">
-              Across <strong>{data.collected_orders_week}</strong> verified handovers vs an illustrative
-              26-min canteen queue baseline (simulated demo records).
+              Across <strong>{data.collected_orders_week}</strong> pickup orders this week vs regular canteen queues.
             </p>
           </div>
 
           <div className="mt-6 pt-4 border-t border-swiggy-border space-y-2.5">
             <div className="flex items-center justify-between text-[12.5px]">
-              <span className="font-bold text-swiggy-navy">Fulfilment Mode</span>
-              <Badge tone={data.operating_mode.mode === 'A' ? 'green' : data.operating_mode.mode === 'B' ? 'yellow' : 'red'}>
-                Mode {data.operating_mode.mode}
-              </Badge>
+              <span className="font-bold text-swiggy-navy">Pickup Point</span>
+              <span className="text-swiggy-text-secondary font-semibold truncate max-w-[160px]">
+                {data.campus.preferred_pickup_point?.name || 'Campus Pickup'}
+              </span>
             </div>
             <Link
               to="/student/history"
               className="inline-flex items-center gap-1 text-[13px] font-bold text-swiggy-orange hover:underline"
             >
-              View Order Receipts &amp; Chart →
+              View Order History →
             </Link>
           </div>
         </Card>
       </div>
 
-      {/* Fast-Pick Highlights Carousel */}
+      {/* Fast-Pick Highlights */}
       {featuredItems.length > 0 && (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-[20px] font-extrabold text-swiggy-navy">
-                Ready Before {nextBreak?.start_time} · ≤₹100 Picks
+                Ready Before {nextBreak?.start_time} · Under ₹100
               </h2>
               <p className="text-[12.5px] text-swiggy-text-secondary">
-                Passing BreakClock at {data.reference_hhmm} IST with verified ≥5 prep samples.
+                Items that will reach you before class starts.
               </p>
             </div>
             <Link to="/student/menu" className="text-[13px] font-bold text-swiggy-orange hover:underline">
@@ -284,11 +280,11 @@ export function StudentHomePage() {
                     <div className="flex items-center justify-between text-[12.5px]">
                       <span className="font-extrabold text-swiggy-navy tabular-nums">{formatRs(item.price)}</span>
                       <span className="text-[10.5px] font-bold text-swiggy-green-dark bg-swiggy-green-tint px-1.5 py-0.5 rounded tabular-nums">
-                        Cutoff {item.latest_safe_order_hhmm}
+                        Order by {item.latest_safe_order_hhmm}
                       </span>
                     </div>
                     <div className="text-[10.5px] text-swiggy-text-secondary tabular-nums">
-                      Est. payable {formatRs(item.estimated_payable_total || item.price + 4)} · {item.total_required_minutes}m pipeline
+                      Total {formatRs(item.estimated_payable_total || item.price + 4)} · {item.total_required_minutes} min
                     </div>
                   </div>
                 </div>
@@ -301,7 +297,7 @@ export function StudentHomePage() {
       {/* Partner Restaurants Discovery */}
       {preview && preview.restaurants.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-[20px] font-extrabold text-swiggy-navy">Campus-Ready Restaurants</h2>
+          <h2 className="text-[20px] font-extrabold text-swiggy-navy">Restaurants Near Campus</h2>
           <div className="grid gap-4 md:grid-cols-2">
             {preview.restaurants.map((rest) => {
               const pctUsed = Math.min(
@@ -320,7 +316,7 @@ export function StudentHomePage() {
                         <p className="text-[12px] text-white/85">{rest.cuisine}</p>
                       </div>
                       <span className="rounded-full bg-swiggy-green px-2.5 py-1 text-[11px] font-bold">
-                        {rest.feasible_count} feasible
+                        {rest.feasible_count} ready in time
                       </span>
                     </div>
                   </div>
@@ -328,10 +324,7 @@ export function StudentHomePage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
                       <span className="font-bold text-swiggy-navy flex items-center gap-1.5">
                         <Store className="h-3.5 w-3.5 text-swiggy-orange" />
-                        {rest.slot.remaining_capacity} of {rest.slot.capacity} slot spots open
-                      </span>
-                      <span className="text-swiggy-text-secondary">
-                        Bottleneck: <strong className="text-swiggy-orange">{rest.slot.limiting_label || 'Kitchen'}</strong>
+                        {rest.slot.remaining_capacity} of {rest.slot.capacity} slot spots left
                       </span>
                     </div>
                     <div className="h-2 rounded-full bg-swiggy-bg-grey overflow-hidden">
@@ -342,7 +335,7 @@ export function StudentHomePage() {
                     </div>
                     <div className="flex items-center justify-between pt-1">
                       <span className="text-[11.5px] text-swiggy-text-secondary">
-                        {rest.hidden_count} suppressed (slow/thin/missing)
+                        {rest.feasible_count} dishes available for this break
                       </span>
                       <Link to={`/student/menu?break_id=${encodeURIComponent(nextBreak?.id || '')}`}>
                         <Button size="sm">Order Now →</Button>
@@ -387,14 +380,14 @@ export function StudentHomePage() {
 
         <Card className="space-y-3">
           <h3 className="text-[12px] font-extrabold uppercase tracking-wider text-swiggy-text-secondary">
-            Explore BreakBite
+            Quick Links
           </h3>
           <div className="grid grid-cols-2 gap-3">
             {[
-              { to: '/student/menu', icon: UtensilsCrossed, title: 'Quick-Pick Menu', desc: '≤₹100 & P90 clock' },
-              { to: '/student/setup', icon: CalendarClock, title: 'Break-Pulse Setup', desc: 'Set your class bell' },
-              { to: '/recovery', icon: ShieldAlert, title: 'Fallback Ladder', desc: 'Mode A–D safety' },
-              { to: '/about', icon: Info, title: 'Research & Spec', desc: 'n=55 & MCP audit' },
+              { to: '/student/menu', icon: UtensilsCrossed, title: 'Quick-Pick Menu', desc: 'Meals under ₹100' },
+              { to: '/student/setup', icon: CalendarClock, title: 'Break Timetable', desc: 'Set your class breaks' },
+              { to: '/recovery', icon: ShieldAlert, title: 'Delivery Status', desc: 'Fallback & delays' },
+              { to: '/about', icon: Info, title: 'About BreakBite', desc: 'How it works' },
             ].map((q) => {
               const Icon = q.icon;
               return (

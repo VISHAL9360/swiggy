@@ -78,8 +78,8 @@ export function RecoveryStatusPage() {
       }>('/api/v1/recovery/reconcile', { method: 'POST' }),
     onSuccess: (res) => {
       showToast({
-        title: 'Worker Reconciliation Sweep Complete',
-        description: `${res.expired_holds_released} holds released, ${res.slots_auto_closed} slots closed, ${res.unknown_orders_reconciled} UNKNOWN reconciled.`,
+        title: 'Status Check Complete',
+        description: `${res.expired_holds_released} holds released, ${res.slots_auto_closed} slots closed, ${res.unknown_orders_reconciled} pending orders updated.`,
         tone: 'success',
       });
       queryClient.invalidateQueries({ queryKey: ['recovery-status'] });
@@ -93,7 +93,7 @@ export function RecoveryStatusPage() {
         body: JSON.stringify({ serviceability_mode: mode }),
       }),
     onSuccess: (_res, vars) => {
-      showToast({ title: `Campus switched to Mode ${vars.mode}`, tone: 'info' });
+      showToast({ title: `Campus pickup level updated (${vars.mode})`, tone: 'info' });
       queryClient.invalidateQueries({ queryKey: ['recovery-status'] });
       queryClient.invalidateQueries({ queryKey: ['campuses'] });
       queryClient.invalidateQueries({ queryKey: ['next-break'] });
@@ -101,12 +101,12 @@ export function RecoveryStatusPage() {
     },
   });
 
-  if (isLoading) return <LoadingState label="Loading fallback ladder & reconciliation logs..." />;
+  if (isLoading) return <LoadingState label="Loading campus availability..." />;
   if (error || !data) {
     return (
       <EmptyState
-        title="Recovery status unavailable"
-        description="Sign in to view live campus serviceability and reconciliation telemetry."
+        title="Availability status unavailable"
+        description="Sign in to view live campus pickup availability and pending order checks."
       />
     );
   }
@@ -118,11 +118,11 @@ export function RecoveryStatusPage() {
           <div className="flex flex-wrap items-center gap-2">
             <ShieldAlert className="h-6 w-6 text-swiggy-orange" />
             <h1 className="text-[28px] sm:text-[32px] font-bold text-swiggy-text-primary">
-              Fallback &amp; Recovery Status
+              Campus Availability &amp; Safety
             </h1>
           </div>
           <p className="text-[14px] text-swiggy-text-secondary">
-            Operating mode A→D ladder, auto-closed slots, UNKNOWN order reconciliation, and incident trail.
+            Pickup availability levels, auto-paused slots, pending order checks, and recent updates.
           </p>
         </div>
 
@@ -131,23 +131,23 @@ export function RecoveryStatusPage() {
           disabled={reconcileMutation.isPending}
           onClick={() => reconcileMutation.mutate()}
         >
-          <RefreshCw className={`h-4 w-4 ${reconcileMutation.isPending ? 'animate-spin' : ''}`} />
-          Run Worker Reconciliation Now
+          <RefreshCw className="h-4 w-4" />
+          Check Pending Orders
         </Button>
       </div>
 
       {reconcileMutation.data && (
         <div className="rounded-card border border-swiggy-green-border bg-swiggy-green-tint px-4 py-3 text-[13px] font-bold text-swiggy-green-dark flex items-center gap-2">
           <CheckCircle2 className="h-4 w-4 shrink-0" />
-          Reconciliation sweep complete: {reconcileMutation.data.expired_holds_released} expired holds
-          released · {reconcileMutation.data.slots_auto_closed} slots auto-closed ·{' '}
-          {reconcileMutation.data.unknown_orders_reconciled} UNKNOWN orders reconciled.
+          Check complete: {reconcileMutation.data.expired_holds_released} expired holds
+          released · {reconcileMutation.data.slots_auto_closed} slots paused ·{' '}
+          {reconcileMutation.data.unknown_orders_reconciled} pending orders updated.
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-6 space-y-4">
-          <h2 className="text-[18px] font-bold">Mode A → D Operating Ladder</h2>
+          <h2 className="text-[18px] font-bold">Pickup Availability Levels</h2>
           <div className="space-y-2.5">
             {data.ladder.map((step) => {
               const isActive = data.campuses.some((c) => c.active_mode === step.mode);
@@ -182,10 +182,10 @@ export function RecoveryStatusPage() {
                   <div className="text-[12px] text-swiggy-text-secondary">{c.active_reason}</div>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     <Badge tone={c.written_campus_approval ? 'green' : 'yellow'}>
-                      Written Approval: {c.written_campus_approval ? 'ON (Simulated)' : 'PENDING (Mode B Default)'}
+                      Gate Access: {c.written_campus_approval ? 'Approved' : 'External Pickup Active'}
                     </Badge>
                     <Badge tone={c.external_serviceable ? 'green' : 'red'}>
-                      External Delivery: {c.external_serviceable ? 'Serviceable' : 'Paused'}
+                      External Delivery: {c.external_serviceable ? 'Available' : 'Paused'}
                     </Badge>
                   </div>
                 </div>
@@ -199,13 +199,13 @@ export function RecoveryStatusPage() {
                       active={c.active_mode === m}
                       onClick={() => modeMutation.mutate({ campusId: c.id, mode: m })}
                     >
-                      Set Mode {m}
+                      Level {m}
                     </Chip>
                   ))}
                 </div>
               ) : (
                 <p className="text-[11px] text-swiggy-text-secondary">
-                  Admin role can update campus gate restrictions &amp; Mode A–D transitions here.
+                  Campus admins can update gate availability settings here.
                 </p>
               )}
             </Card>
@@ -213,11 +213,11 @@ export function RecoveryStatusPage() {
 
           <div className="pt-2">
             <h3 className="text-[14px] font-bold text-swiggy-text-primary mb-2">
-              Orders in UNKNOWN State ({data.unknown_orders.length})
+              Pending Verification Orders ({data.unknown_orders.length})
             </h3>
             {data.unknown_orders.length === 0 ? (
               <div className="rounded-card bg-swiggy-green-tint border border-swiggy-green-border p-3 text-[12px] font-semibold text-swiggy-green-dark">
-                Zero unresolved UNKNOWN orders — all checkouts reconciled.
+                All orders verified — zero pending confirmations.
               </div>
             ) : (
               <div className="space-y-2">

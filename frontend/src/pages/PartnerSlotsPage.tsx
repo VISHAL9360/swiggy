@@ -164,8 +164,8 @@ export function PartnerSlotsPage() {
     onSuccess: (res) => {
       setErrorMsg(null);
       showToast({
-        title: 'Stopwatch prep time logged',
-        description: `Updated P50=${res.p50_prep_minutes}m, P90=${res.p90_prep_minutes}m.`,
+        title: 'Prep time logged',
+        description: `Updated avg ${res.p50_prep_minutes}m, safe limit ${res.p90_prep_minutes}m.`,
         tone: 'success',
       });
       queryClient.invalidateQueries({ queryKey: ['partner-console'] });
@@ -213,19 +213,16 @@ export function PartnerSlotsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-[26px] sm:text-[30px] font-extrabold text-swiggy-navy">
-              Slot &amp; Capacity Manager · {data.restaurant.name}
-            </h1>
-            <Badge tone="yellow">SIMULATED TELEMETRY</Badge>
-          </div>
+          <h1 className="text-[26px] sm:text-[30px] font-extrabold text-swiggy-navy">
+            Slot &amp; Capacity Manager · {data.restaurant.name}
+          </h1>
           <p className="text-[13px] text-swiggy-text-secondary">
-            Manage ≤₹100 SKUs, 5-factor Auto-Slot caps, and stopwatch P50/P90 prep samples (min 5 samples unlocks Quick-Pick).
+            Manage ≤₹100 menu items, break slot limits, and kitchen prep timings.
           </p>
         </div>
         <Link to="/partner/ack">
           <Button variant="secondary" size="sm">
-            ← Back to Partner ACK Console
+            ← Back to Partner Orders
           </Button>
         </Link>
       </div>
@@ -241,7 +238,7 @@ export function PartnerSlotsPage() {
 
       <Card className="space-y-4">
         <h2 className="text-[18px] font-bold">
-          Slot Capacity Guards — min(Kitchen, Transport, Pickup, Time, Safety)
+          Break Slot Capacity Limits
         </h2>
         <div className="space-y-3">
           {data.slots.map((s) => (
@@ -258,7 +255,7 @@ export function PartnerSlotsPage() {
       <Card className="space-y-4">
         <h2 className="text-[18px] font-bold flex items-center gap-2">
           <Timer className="h-5 w-5 text-swiggy-orange" />
-          Menu SKUs (≤ Rs.100) &amp; Stopwatch P50/P90 Logger
+          Menu Items (≤ ₹100) &amp; Prep Time Tracker
         </h2>
 
         <div className="divide-y divide-swiggy-border">
@@ -276,14 +273,14 @@ export function PartnerSlotsPage() {
                       {formatRs(item.price)}
                     </span>
                     <Badge tone="orange">
-                      P50: {item.p50_prep_minutes}m · P90: {item.telemetry_missing ? 'MISSING' : `${item.p90_prep_minutes}m`}
+                      Avg: {item.p50_prep_minutes}m · Safe Prep: {item.telemetry_missing ? 'Pending' : `${item.p90_prep_minutes}m`}
                     </Badge>
                     <Badge tone={item.telemetry_missing || item.prep_samples.length < 5 ? 'yellow' : 'green'}>
                       {item.telemetry_missing
-                        ? 'MISSING DATA (Withheld)'
+                        ? 'Prep Time Pending'
                         : item.prep_samples.length < 5
-                        ? `Thin: ${item.prep_samples.length}/5 samples`
-                        : `Verified: ${item.prep_samples.length}/5+ samples`}
+                        ? `New: ${item.prep_samples.length}/5 orders`
+                        : `Verified: ${item.prep_samples.length} timings`}
                     </Badge>
                     <button
                       type="button"
@@ -398,7 +395,7 @@ export function PartnerSlotsPage() {
             onChange={(e) => setNewPrice(e.target.value)}
           />
           <Input
-            label="P50 Prep (m)"
+            label="Avg Prep (m)"
             type="number"
             required
             min="1"
@@ -407,7 +404,7 @@ export function PartnerSlotsPage() {
             onChange={(e) => setNewP50(e.target.value)}
           />
           <Input
-            label="P90 Prep (m)"
+            label="Safe Prep (m)"
             type="number"
             required
             min="1"
@@ -472,7 +469,7 @@ function SlotLimitRow({
           </span>
           <StatusPill status={slot.status} />
           <span className="text-[12px] text-swiggy-text-secondary tabular-nums">
-            Effective Cap: <strong className="text-swiggy-orange">{effective}</strong> (bottleneck: <strong>{slot.limiting_label || 'computed on save'}</strong>) · Used:{' '}
+            Effective Cap: <strong className="text-swiggy-orange">{effective}</strong> (limit by <strong>{slot.limiting_label || 'saved rules'}</strong>) · Used:{' '}
             <strong>{slot.held_count + slot.confirmed_count}</strong>
           </span>
         </div>

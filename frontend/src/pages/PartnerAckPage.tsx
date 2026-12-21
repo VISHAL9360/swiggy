@@ -112,8 +112,8 @@ export function PartnerAckPage() {
       apiFetch(`/api/v1/recovery/simulate-ack-timeout/${slotId}`, { method: 'POST' }),
     onSuccess: () => {
       showToast({
-        title: 'ACK Timeout Simulated',
-        description: 'Slot marked DELAYED and subsequent open slots auto-closed.',
+        title: 'Slot Marked Delayed',
+        description: 'Open slots in this wave were paused to prevent late deliveries.',
         tone: 'warning',
       });
       refreshConsole();

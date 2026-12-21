@@ -1,8 +1,6 @@
 export function Logo({
   size = 'md',
   showWordmark = true,
-  subtitle = false,
-  spinning = false,
 }: {
   size?: 'sm' | 'md' | 'lg';
   showWordmark?: boolean;
@@ -19,9 +17,8 @@ export function Logo({
 
   return (
     <span className="inline-flex items-center gap-2.5 select-none">
-      {/* Custom BreakBite clock-bite emblem (distinct from Swiggy's trademarked logo) */}
       <span
-        className={`inline-flex items-center justify-center bg-swiggy-orange text-swiggy-white shrink-0 shadow-sm ${boxSize} ${spinning ? 'animate-pulse' : ''}`}
+        className={`inline-flex items-center justify-center bg-swiggy-orange text-swiggy-white shrink-0 shadow-sm ${boxSize}`}
         aria-hidden="true"
       >
         <svg width={svgSize} height={svgSize} viewBox="0 0 24 24" fill="none">
@@ -31,18 +28,8 @@ export function Logo({
         </svg>
       </span>
       {showWordmark && (
-        <span className="flex flex-col leading-none">
-          <span className="text-[19px] font-extrabold tracking-tight text-swiggy-text-primary">
-            Break<span className="text-swiggy-orange">Bite</span>
-            <span className="ml-1 text-[11px] font-bold px-1.5 py-0.5 rounded bg-swiggy-orange-tint text-swiggy-orange align-middle">
-              2.0
-            </span>
-          </span>
-          {subtitle && (
-            <span className="hidden sm:block text-[10px] font-semibold text-swiggy-text-secondary tracking-wide mt-0.5 whitespace-nowrap">
-              Concept Prototype · Smart Break Access
-            </span>
-          )}
+        <span className="text-[19px] font-extrabold tracking-tight text-swiggy-text-primary leading-none">
+          Break<span className="text-swiggy-orange">Bite</span>
         </span>
       )}
     </span>

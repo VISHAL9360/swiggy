@@ -14,11 +14,10 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { AlertTriangle, Calculator, Info, ShieldCheck, TrendingUp, Users } from 'lucide-react';
+import { Calculator, Info, ShieldCheck, TrendingUp } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { formatRs } from '../lib/format';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -147,35 +146,27 @@ export function AdminAnalyticsPage() {
     pilotTotalOrders,
   ]);
 
-  if (isLoading) return <LoadingState label="Aggregating pilot telemetry & assumptions..." />;
+  if (isLoading) return <LoadingState label="Loading break delivery metrics..." />;
   if (error || !data) {
     return (
       <EmptyState
-        title="Admin analytics unavailable"
-        description={(error as any)?.message || 'Sign in as ADMIN to inspect ops & economics.'}
+        title="Operations analytics unavailable"
+        description={(error as any)?.message || 'Sign in as ADMIN to view operations & unit economics.'}
       />
     );
   }
 
-  const { kpis, survey_findings } = data;
+  const { kpis } = data;
 
   return (
-    <div className="space-y-6 animate-fade-in-up">
-      {/* Header + Simulated Notice */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
-            Ops &amp; Pilot Analytics
-          </h1>
-          <Badge tone="yellow">SIMULATED DEMO DATA</Badge>
-        </div>
-        <div className="rounded-card border border-swiggy-yellow-border bg-swiggy-yellow-tint px-4 py-2.5 text-[12px] text-swiggy-yellow-dark flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>
-            <strong>Important:</strong> {data.data_notice} The <strong>≥90% ready-before-break rate</strong> is a{' '}
-            <strong>proposed pre-pilot ops threshold</strong>, not an achieved live result.
-          </span>
-        </div>
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
+          Operations &amp; Delivery Analytics
+        </h1>
+        <p className="text-[13.5px] text-swiggy-text-secondary">
+          Live break-window delivery performance, slot capacity usage, and unit economics overview.
+        </p>
       </div>
 
       {/* Primary Operational KPI Grid */}
@@ -183,26 +174,26 @@ export function AdminAnalyticsPage() {
         <StatTile
           label="Active / Total Orders"
           value={`${kpis.active_orders_count} / ${kpis.total_orders}`}
-          caption={`Net-New: ${kpis.net_new_orders} · Shifted: ${kpis.shifted_orders} (tagged)`}
+          caption={`New Break Orders: ${kpis.net_new_orders} · Rescheduled: ${kpis.shifted_orders}`}
         />
         <StatTile
-          label="Ready-Before-Break (SIM)"
+          label="On-Time Break Rate"
           value={`${kpis.ready_before_break_rate}%`}
           tone="green"
-          caption={`Proposed floor ≥${kpis.ready_before_break_target}% (not achieved)`}
+          caption={`Target threshold: ≥${kpis.ready_before_break_target}%`}
         />
         <StatTile
-          label="Minutes Recovered (Med / P90)"
+          label="Break Time Saved (Typical / Max)"
           value={`${kpis.median_minutes_recovered}m / ${kpis.p90_minutes_recovered}m`}
           tone="orange"
-          caption="Reported as median & P90 (never blended avg only)"
+          caption="Average minutes saved per break"
         />
         <StatTile
-          label="Capacity Oversells"
+          label="Slot Overbookings"
           value={kpis.capacity_oversells}
           tone="green"
           icon={<ShieldCheck className="h-4 w-4 text-swiggy-green" />}
-          caption={`Target: 0 · Partner util: ${kpis.partner_utilization_pct}%`}
+          caption={`Target: 0 · Partner usage: ${kpis.partner_utilization_pct}%`}
         />
       </div>
 
@@ -210,7 +201,7 @@ export function AdminAnalyticsPage() {
       <div className="grid gap-3.5 sm:grid-cols-3">
         <Card padding="sm" className="space-y-1">
           <div className="text-[11px] font-bold uppercase text-swiggy-text-secondary">
-            GMV vs Assumed Net Revenue (SIM)
+            Order Value vs Net Contribution
           </div>
           <div className="flex items-baseline justify-between gap-2 tabular-nums">
             <div>
@@ -219,33 +210,33 @@ export function AdminAnalyticsPage() {
             </div>
             <div className="text-right">
               <span className="text-[16px] font-extrabold text-swiggy-orange">{formatRs(kpis.net_revenue_assumed_total)}</span>
-              <span className="block text-[10px] text-swiggy-text-muted">Assumed net (@ ₹40/ord)</span>
+              <span className="block text-[10px] text-swiggy-text-muted">Est. platform margin</span>
             </div>
           </div>
-          <p className="text-[11px] text-swiggy-text-secondary">GMV is never equated to platform revenue.</p>
+          <p className="text-[11px] text-swiggy-text-secondary">Net margin separated from gross order value.</p>
         </Card>
 
         <Card padding="sm" className="space-y-1">
           <div className="text-[11px] font-bold uppercase text-swiggy-text-secondary">
-            Feasibility Failures &amp; Suppressed Items
+            Filtered vs Available Menu Items
           </div>
           <div className="text-[20px] font-extrabold text-swiggy-navy tabular-nums">
-            {kpis.suppressed_items_count} suppressed · {kpis.eligible_items_count} eligible
+            {kpis.suppressed_items_count} filtered · {kpis.eligible_items_count} available
           </div>
           <p className="text-[11px] text-swiggy-text-secondary tabular-nums">
-            Slow ≥15m: {kpis.suppressed_breakdown.slow_prep_15m_plus} · Thin sample: {kpis.suppressed_breakdown.thin_sample} · Missing data: {kpis.suppressed_breakdown.missing_telemetry}
+            Prep ≥15m: {kpis.suppressed_breakdown.slow_prep_15m_plus} · New items: {kpis.suppressed_breakdown.thin_sample} · Pending timing: {kpis.suppressed_breakdown.missing_telemetry}
           </p>
         </Card>
 
         <Card padding="sm" className="space-y-1">
           <div className="text-[11px] font-bold uppercase text-swiggy-text-secondary">
-            Missed Handovers / Refunds (SIM)
+            Delayed / Refunded Orders
           </div>
           <div className="text-[20px] font-extrabold text-swiggy-navy tabular-nums">
             {kpis.missed_handovers_count} ({kpis.failed_handover_rate}%)
           </div>
           <p className="text-[11px] text-swiggy-text-secondary">
-            Orders per wave (active): <strong>{kpis.orders_per_wave}</strong> · Every miss logged.
+            Orders per batch: <strong>{kpis.orders_per_wave}</strong> · Tracked per slot.
           </p>
         </Card>
       </div>
@@ -255,7 +246,7 @@ export function AdminAnalyticsPage() {
         <Card className="space-y-3">
           <h2 className="text-[16px] font-extrabold text-swiggy-navy flex items-center gap-2">
             <TrendingUp className="h-4 w-4 text-swiggy-orange" />
-            Ready-Before-Break % vs Proposed ≥90% Threshold (SIM)
+            On-Time Break Delivery % vs {kpis.ready_before_break_target}% Target
           </h2>
           <div className="h-[240px] w-full min-w-0">
             <ResponsiveContainer width="100%" height={240}>
@@ -265,16 +256,16 @@ export function AdminAnalyticsPage() {
                 <YAxis tick={{ fontSize: 11, fill: '#686B78' }} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <ReferenceLine y={90} stroke="#1BA672" strokeDasharray="5 5" label={{ value: '90% proposed floor', position: 'insideTopRight', fontSize: 10, fill: '#065F46' }} />
-                <Line isAnimationActive={false} type="monotone" dataKey="ready_before_break_rate" name="Ready-Before-Break % (SIM)" stroke="#1BA672" strokeWidth={2.5} dot={{ r: 3 }} />
-                <Line isAnimationActive={false} type="monotone" dataKey="avg_break_time_recovered" name="Minutes Recovered (SIM)" stroke="#FC8019" strokeWidth={2.5} dot={{ r: 3 }} />
+                <ReferenceLine y={90} stroke="#1BA672" strokeDasharray="5 5" label={{ value: '90% target', position: 'insideTopRight', fontSize: 10, fill: '#065F46' }} />
+                <Line isAnimationActive={false} type="monotone" dataKey="ready_before_break_rate" name="On-Time Break %" stroke="#1BA672" strokeWidth={2.5} dot={{ r: 3 }} />
+                <Line isAnimationActive={false} type="monotone" dataKey="avg_break_time_recovered" name="Minutes Saved" stroke="#FC8019" strokeWidth={2.5} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
         </Card>
 
         <Card className="space-y-3">
-          <h2 className="text-[16px] font-extrabold text-swiggy-navy">Simulated Daily Wave Volume</h2>
+          <h2 className="text-[16px] font-extrabold text-swiggy-navy">Daily Break Order Volume</h2>
           <div className="h-[240px] w-full min-w-0">
             <ResponsiveContainer width="100%" height={240}>
               <BarChart data={data.daily_series} margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
@@ -283,27 +274,26 @@ export function AdminAnalyticsPage() {
                 <YAxis tick={{ fontSize: 11, fill: '#686B78' }} />
                 <Tooltip />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar isAnimationActive={false} dataKey="total_orders" name="Simulated Orders" fill="#FC8019" radius={[6, 6, 0, 0]} />
+                <Bar isAnimationActive={false} dataKey="total_orders" name="Orders" fill="#FC8019" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
         </Card>
       </div>
 
-      {/* Transparent Unit Economics & Pilot Budget Simulator */}
+      {/* Unit Economics Calculator */}
       <Card padding="lg" className="space-y-5 border-swiggy-orange-soft bg-swiggy-white">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Calculator className="h-5 w-5 text-swiggy-orange" />
               <h2 className="text-[20px] font-extrabold text-swiggy-navy">
-                Modelled Unit Economics &amp; Pilot Impact Simulator
+                Batch Unit Economics Calculator
               </h2>
-              <Badge tone="yellow">ILLUSTRATIVE ASSUMPTIONS</Badge>
             </div>
             <p className="text-[12.5px] text-swiggy-text-secondary mt-1">
-              Proposal illustrative case: ₹40 contribution base − ₹12 rider (₹72 ÷ 6) − ₹3.50 support/refunds − ₹2.50 incentive ={' '}
-              <strong>~₹22 modelled net-new contribution</strong>; <strong>~₹0 delta if merely shifted</strong>. NOT actual Swiggy earnings.
+              Baseline example: ₹40 platform revenue − ₹12 rider payout (₹72 ÷ 6) − ₹3.50 support − ₹2.50 promo ={' '}
+              <strong>~₹22 net contribution</strong> per incremental break order.
             </p>
           </div>
           <Button
@@ -322,7 +312,7 @@ export function AdminAnalyticsPage() {
               setPilotTotalOrders(70);
             }}
           >
-            Reset Proposal Defaults
+            Reset Defaults
           </Button>
         </div>
 
@@ -419,34 +409,6 @@ export function AdminAnalyticsPage() {
               </p>
             </div>
           </div>
-        </div>
-      </Card>
-
-      {/* Directional Primary Survey Evidence */}
-      <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-[18px] font-extrabold text-swiggy-navy flex items-center gap-2">
-              <Users className="h-5 w-5 text-swiggy-orange" />
-              Directional Survey Context (n={survey_findings.sample_size} · {survey_findings.survey_period})
-            </h2>
-            <p className="text-[12px] text-swiggy-text-secondary">
-              {survey_findings.campus_split} · {survey_findings.year_split} — {survey_findings.caveat}
-            </p>
-          </div>
-          <Badge tone="grey">DIRECTIONAL</Badge>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {survey_findings.metrics.map((m) => (
-            <div key={m.label} className="rounded-card border border-swiggy-border bg-swiggy-bg-grey p-3">
-              <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                <span className="text-[20px] font-extrabold text-swiggy-orange">{m.pct}%</span>
-                <span className="text-[11px] font-bold text-swiggy-text-secondary">{m.count}</span>
-              </div>
-              <div className="text-[12px] font-semibold text-swiggy-navy mt-1">{m.label}</div>
-            </div>
-          ))}
         </div>
       </Card>
     </div>

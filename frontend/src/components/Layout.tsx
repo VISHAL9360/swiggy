@@ -58,7 +58,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
   const sharedNav: NavItem[] = [
     { to: '/recovery', label: 'Recovery', icon: <ShieldAlert className="h-4 w-4" /> },
-    { to: '/about', label: 'Research', icon: <Info className="h-4 w-4" /> },
+    { to: '/about', label: 'About', icon: <Info className="h-4 w-4" /> },
   ];
 
   let roleNav: NavItem[] = [];

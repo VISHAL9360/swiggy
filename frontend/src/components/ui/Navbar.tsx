@@ -111,7 +111,7 @@ export function Navbar({
               <div className="absolute right-0 mt-2 w-64 rounded-card border border-swiggy-border bg-swiggy-white p-3 shadow-swiggy-hover z-50 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-swiggy-text-secondary">
-                    BreakClock Time Context
+                    Select Time
                   </span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-swiggy-bg-grey text-swiggy-text-secondary">
                     IST
@@ -156,7 +156,7 @@ export function Navbar({
                     type="time"
                     value={customTime}
                     onChange={(e) => setCustomTime(e.target.value)}
-                    aria-label="Custom simulated time"
+                    aria-label="Custom order time"
                     className="h-8 flex-1 rounded-btn border border-swiggy-border px-2 text-[12px] font-semibold tabular-nums"
                   />
                   <button
@@ -175,7 +175,7 @@ export function Navbar({
               to="/about"
               className="hidden sm:inline-block text-[13px] font-bold text-swiggy-text-body hover:text-swiggy-orange px-2"
             >
-              Research &amp; Spec
+              About
             </Link>
           )}
 

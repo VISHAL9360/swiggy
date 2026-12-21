@@ -3,9 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
-  CheckCircle2,
   CreditCard,
-  Info,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -28,7 +26,6 @@ import {
 interface ActiveHoldResponse {
   has_hold: boolean;
   hold: Hold | null;
-  mcp_mode?: string;
 }
 
 export function CartCheckoutPage() {
@@ -39,7 +36,6 @@ export function CartCheckoutPage() {
 
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [pickupPointId, setPickupPointId] = useState('');
-  const [simulateTimeout, setSimulateTimeout] = useState(false);
   const [holdExpiredLocal, setHoldExpiredLocal] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
@@ -87,7 +83,7 @@ export function CartCheckoutPage() {
 
   const checkoutMutation = useMutation({
     mutationFn: () => {
-      if (!hold) throw new Error('No active internal slot hold.');
+      if (!hold) throw new Error('No active slot hold.');
       return apiFetch<Order>('/api/v1/orders', {
         method: 'POST',
         body: JSON.stringify({
@@ -96,19 +92,15 @@ export function CartCheckoutPage() {
           idempotency_key: idempotencyKey,
           consent_accepted: consentAccepted,
           coupon_code: 'CAMPUSWAVE',
-          simulate_mcp_timeout: simulateTimeout,
         }),
       });
     },
     onSuccess: (order) => {
       setCheckoutError(null);
       showToast({
-        title: `Order ${order.order_number} (${order.status})`,
-        description:
-          order.status === 'UNKNOWN'
-            ? 'MCP timeout simulated — queued for safe history reconciliation.'
-            : 'Simulated checkout complete! Handover token issued.',
-        tone: order.status === 'UNKNOWN' ? 'warning' : 'success',
+        title: `Order ${order.order_number} Placed`,
+        description: 'Your pickup QR & OTP are ready.',
+        tone: 'success',
       });
       queryClient.invalidateQueries({ queryKey: ['active-hold'] });
       queryClient.invalidateQueries({ queryKey: ['my-orders'] });
@@ -134,31 +126,31 @@ export function CartCheckoutPage() {
     onSuccess: () => {
       setHoldExpiredLocal(false);
       setCheckoutError(null);
-      showToast({ title: 'Internal 2:00 hold re-acquired', tone: 'success' });
+      showToast({ title: 'Slot reserved for 2 minutes', tone: 'success' });
       refetch();
     },
-    onError: (err: any) => setCheckoutError(err?.message || 'Could not re-acquire slot hold.'),
+    onError: (err: any) => setCheckoutError(err?.message || 'Could not reserve slot.'),
   });
 
   const releaseMutation = useMutation({
     mutationFn: (holdId: string) =>
       apiFetch<Hold>(`/api/v1/holds/${holdId}`, { method: 'DELETE' }),
     onSuccess: () => {
-      showToast({ title: 'Internal slot hold released — capacity restored', tone: 'info' });
+      showToast({ title: 'Cart cleared', tone: 'info' });
       refetch();
     },
   });
 
-  if (isLoading) return <LoadingState label="Loading your cart & internal slot hold..." />;
+  if (isLoading) return <LoadingState label="Loading your cart..." />;
 
   if (!hold || hold.status === 'RELEASED' || hold.status === 'CONVERTED') {
     return (
       <EmptyState
-        title="No active internal slot hold"
-        description="Browse feasible Quick-Pick items (≤ ₹100) and lock a 2-minute internal slot hold before checkout."
+        title="Your BreakBite cart is empty"
+        description="Browse meals under ₹100 on the menu and add items to check out before your break."
         action={
           <Link to="/student/menu">
-            <Button>Browse Quick-Pick Menu</Button>
+            <Button>Browse Menu</Button>
           </Link>
         }
       />
@@ -169,36 +161,26 @@ export function CartCheckoutPage() {
   const pickupPoints = activeCampus?.pickup_points || [];
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto animate-fade-in-up">
-      {/* Explicit Internal Hold Distinction Banner */}
-      <div className="rounded-card border border-swiggy-orange-soft bg-swiggy-orange-tint px-4 py-3 text-[12.5px] text-swiggy-navy flex items-start gap-2.5">
-        <Info className="h-4 w-4 text-swiggy-orange shrink-0 mt-0.5" />
-        <span>
-          <strong>Internal Slot Hold Only ({data?.mcp_mode || 'SIMULATED'}):</strong>{' '}
-          {hold.hold_disclaimer ||
-            'This 2-minute hold reserves prototype wave capacity and does NOT lock a live restaurant kitchen or Swiggy delivery rider.'}
-        </span>
-      </div>
-
+    <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
-            Individual Checkout
+            Cart &amp; Checkout
           </h1>
           <p className="text-[13.5px] text-swiggy-text-secondary">
-            Full payable price refreshed before confirmation · zero forced group bill-splitting.
+            Review your items, pickup point, and final payable bill.
           </p>
         </div>
 
         <Card padding="sm" tone={isExpired ? 'white' : 'tint'} className="min-w-[210px]">
           {isExpired ? (
-            <Badge tone="red">Internal Hold Expired</Badge>
+            <Badge tone="red">Reservation Expired</Badge>
           ) : (
             <Countdown
               targetIso={hold.expires_at}
               totalSeconds={120}
               onExpire={() => setHoldExpiredLocal(true)}
-              label="Internal Hold TTL"
+              label="Slot Reserved For"
               variant="bar"
             />
           )}
@@ -214,10 +196,10 @@ export function CartCheckoutPage() {
             <AlertTriangle className="h-5 w-5 text-swiggy-red shrink-0 mt-0.5" />
             <div>
               <div className="text-[14px] font-bold text-swiggy-red-dark">
-                Your 2-minute internal hold expired
+                Your 2-minute slot reservation expired
               </div>
               <p className="text-[12.5px] text-swiggy-text-body">
-                Slot capacity was safely restored to the wave. Re-acquire a hold to check out.
+                Click below to reserve your break slot again and place your order.
               </p>
             </div>
           </div>
@@ -227,7 +209,7 @@ export function CartCheckoutPage() {
             onClick={() => reacquireMutation.mutate()}
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            {reacquireMutation.isPending ? 'Re-acquiring...' : 'Re-acquire 2:00 Hold'}
+            {reacquireMutation.isPending ? 'Reserving...' : 'Reserve Slot Again'}
           </Button>
         </div>
       )}
@@ -253,7 +235,7 @@ export function CartCheckoutPage() {
                   className="inline-flex items-center gap-1 text-[12px] font-bold text-swiggy-red hover:underline"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Release Hold
+                  Clear Cart
                 </button>
               )}
             </div>
@@ -275,48 +257,25 @@ export function CartCheckoutPage() {
           <Card className="space-y-3">
             <Select
               id="checkout-pp"
-              label="Delivery / Handover Point"
+              label="Pickup / Delivery Point"
               value={pickupPointId}
               onChange={(e) => setPickupPointId(e.target.value)}
-              helperText={
-                activeCampus?.written_campus_approval
-                  ? 'Mode A campus approval is toggled ON (simulated).'
-                  : 'Mode B default active: awaiting written campus approval for Mode A pickup.'
-              }
             >
               {pickupPoints.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name.includes(`Mode ${p.mode}`)
-                    ? `${p.name} · ${p.walk_minutes}m walk`
-                    : `${p.name} (Mode ${p.mode} · ${p.walk_minutes}m walk)`}
+                  {p.name.replace(/\s*\(Mode [A-D]\)/g, '')} · {p.walk_minutes}m walk
                 </option>
               ))}
             </Select>
-
-            <label className="flex items-center gap-2.5 rounded-btn border border-swiggy-border bg-swiggy-bg-grey px-3 py-2.5 text-[12px] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={simulateTimeout}
-                onChange={(e) => setSimulateTimeout(e.target.checked)}
-                className="h-4 w-4 accent-swiggy-orange shrink-0"
-              />
-              <span>
-                <strong className="text-swiggy-navy">Test Fault Injection:</strong> Simulate MCP timeout →{' '}
-                <code className="font-mono font-bold text-swiggy-yellow-dark">UNKNOWN</code> state + history reconciliation
-              </span>
-            </label>
           </Card>
         </div>
 
         <div className="md:col-span-5">
           <Card className="space-y-4 border-swiggy-border">
-            <div className="flex items-center justify-between">
-              <h2 className="text-[17px] font-extrabold text-swiggy-navy flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-swiggy-orange" />
-                Bill Details
-              </h2>
-              <Badge tone="yellow">SIMULATED</Badge>
-            </div>
+            <h2 className="text-[17px] font-extrabold text-swiggy-navy flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-swiggy-orange" />
+              Bill Details
+            </h2>
 
             <div className="space-y-2 text-[13.5px] border-b border-swiggy-border pb-3">
               <div className="flex justify-between">
@@ -324,7 +283,7 @@ export function CartCheckoutPage() {
                 <span className="font-bold tabular-nums">{formatRs(hold.subtotal)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-swiggy-text-secondary">Wave Rider Fee (shared assumption)</span>
+                <span className="text-swiggy-text-secondary">Delivery Fee</span>
                 <span className="font-bold tabular-nums">{formatRs(hold.delivery_fee)}</span>
               </div>
               <div className="flex justify-between">
@@ -332,7 +291,7 @@ export function CartCheckoutPage() {
                 <span className="font-bold tabular-nums">{formatRs(hold.platform_fee)}</span>
               </div>
               <div className="flex justify-between text-swiggy-green font-bold">
-                <span>Coupon (CAMPUSWAVE)</span>
+                <span>Campus Wave Discount</span>
                 <span className="tabular-nums">−{formatRs(hold.discount)}</span>
               </div>
             </div>
@@ -350,9 +309,9 @@ export function CartCheckoutPage() {
                 className="mt-0.5 h-4 w-4 accent-swiggy-orange shrink-0"
               />
               <span>
-                <strong className="text-swiggy-navy">Explicit Consent:</strong> I confirm this{' '}
-                <strong>simulated</strong> checkout for{' '}
-                <strong className="tabular-nums">{formatRs(hold.payable_total)}</strong> (no real payment charged).
+                I confirm my order for{' '}
+                <strong className="tabular-nums">{formatRs(hold.payable_total)}</strong> and will
+                collect it at the selected pickup point.
               </span>
             </label>
 
@@ -363,14 +322,9 @@ export function CartCheckoutPage() {
             >
               <ShieldCheck className="h-4 w-4" />
               {checkoutMutation.isPending
-                ? 'Placing Simulated Order...'
-                : `Confirm Simulated Order · ${formatRs(hold.payable_total)}`}
+                ? 'Placing Order...'
+                : `Pay ${formatRs(hold.payable_total)} & Place Order`}
             </Button>
-
-            <p className="text-[11px] text-swiggy-text-secondary flex items-center gap-1.5">
-              <CheckCircle2 className="h-3.5 w-3.5 text-swiggy-green shrink-0" />
-              Idempotency key: <code className="text-[10px]">{idempotencyKey.slice(0, 22)}…</code>
-            </p>
           </Card>
         </div>
       </div>

@@ -13,7 +13,6 @@ import {
 import { apiFetch } from '../lib/api';
 import { formatRs, formatTimeIST } from '../lib/format';
 import {
-  Badge,
   Button,
   Card,
   EmptyState,
@@ -182,15 +181,12 @@ export function GateVerifyPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
-            Gate Handover Verification
-          </h1>
-          <Badge tone="yellow">SIMULATED SCANNER</Badge>
-        </div>
+      <div className="space-y-1.5">
+        <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
+          Pickup Handover Verification
+        </h1>
         <p className="text-[13.5px] text-swiggy-text-secondary">
-          Prototype-only single-use QR/OTP verifier. Mode A campus pickup requires written campus approval; Mode B is default.
+          Scan the student&apos;s QR code or enter their 6-digit pickup PIN to complete order handover.
         </p>
       </div>
 
