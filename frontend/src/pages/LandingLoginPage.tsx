@@ -3,30 +3,16 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
-  BarChart3,
   CheckCircle2,
-  ChefHat,
   Clock,
-  Lock,
-  QrCode,
-  ShieldCheck,
   Timer,
-  Users,
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { defaultRouteForRole, useAuth } from '../lib/auth';
-import { useClock } from '../context/ClockContext';
 import { Button, Card, Input, useToast } from '../components/ui';
 
 type AuthTab = 'signin' | 'signup';
-
-const DEMO_ACCOUNTS = [
-  { label: 'Student', name: 'Ananya K.', email: 'ananya@sece.ac.in', icon: Users, color: 'text-swiggy-orange bg-swiggy-orange-tint' },
-  { label: 'Partner', name: 'Spice Express', email: 'spice@partner.breakbite.in', icon: ChefHat, color: 'text-amber-700 bg-amber-50' },
-  { label: 'Gate Staff', name: 'Senthil K.', email: 'gate@sece.ac.in', icon: QrCode, color: 'text-emerald-700 bg-emerald-50' },
-  { label: 'Admin', name: 'Analytics', email: 'admin@breakbite.in', icon: BarChart3, color: 'text-slate-700 bg-slate-100' },
-];
 
 const SIM_TIMES = ['10:50', '10:58', '11:00', '11:02'] as const;
 
@@ -70,7 +56,6 @@ function deriveDisplayName(collegeEmail: string): string {
 
 export function LandingLoginPage() {
   const { user, login, register, verifyOtpLogin } = useAuth();
-  const { setSimulatedTime } = useClock();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -120,25 +105,6 @@ export function LandingLoginPage() {
       navigate(defaultRouteForRole(loggedIn.role));
     } catch (err: any) {
       setError(err?.message || 'Sign in failed.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const quickDemoLogin = async (demoEmail: string) => {
-    setError(null);
-    setEmail(demoEmail);
-    setPassword('BreakBite@123');
-    setTab('signin');
-    setUsePhoneOtp(false);
-    setBusy(true);
-    try {
-      setSimulatedTime('10:58');
-      const loggedIn = await login(demoEmail, 'BreakBite@123');
-      showToast({ title: `Signed in as ${loggedIn.full_name}`, tone: 'success' });
-      navigate(defaultRouteForRole(loggedIn.role));
-    } catch (err: any) {
-      setError(err?.message || 'Quick sign-in failed.');
     } finally {
       setBusy(false);
     }
@@ -371,7 +337,7 @@ export function LandingLoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ananya@sece.ac.in"
+                  placeholder="you@college.edu"
                 />
                 <Input
                   id="login-password"
@@ -473,69 +439,7 @@ export function LandingLoginPage() {
                 </Button>
               </form>
             )}
-
-            {/* Quick Sign-In */}
-            <div className="pt-4 border-t border-swiggy-border space-y-2.5">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-swiggy-text-secondary">
-                <span>Quick Sign In</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((acct) => {
-                  const Icon = acct.icon;
-                  return (
-                    <button
-                      key={acct.email}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => quickDemoLogin(acct.email)}
-                      className="flex items-center gap-2 rounded-btn border border-swiggy-border bg-swiggy-white hover:border-swiggy-orange hover:bg-swiggy-orange-tint/40 p-2.5 text-left transition-colors"
-                    >
-                      <span className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${acct.color}`}>
-                        <Icon className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0 leading-tight">
-                        <span className="block text-[12px] font-bold text-swiggy-navy">{acct.label}</span>
-                        <span className="block text-[10.5px] text-swiggy-text-secondary truncate">{acct.name}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </Card>
-        </div>
-      </section>
-
-      {/* Four Core Features */}
-      <section className="space-y-4">
-        <div>
-          <h2 className="text-[22px] font-extrabold text-swiggy-navy">How BreakBite Works</h2>
-          <p className="text-[13.5px] text-swiggy-text-secondary">
-            Built around your class bell so food arrives on time without interrupting lectures.
-          </p>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { num: '01', title: 'Break-Pulse', icon: Timer, desc: 'Set your own break timings with optional Early Reserve and last-minute Quick-Pick.' },
-            { num: '02', title: 'BreakClock', icon: Clock, desc: 'Calculates exact order cutoffs per dish and hides items that will miss your class bell.' },
-            { num: '03', title: 'Auto-Slot', icon: Lock, desc: 'Reserves your pickup slot for 2 minutes at checkout so kitchen capacity never overbooks.' },
-            { num: '04', title: 'Wave Pickup', icon: ShieldCheck, desc: 'Quick QR/OTP collection at the pickup point, with automatic shift or refund if delayed.' },
-          ].map((m) => {
-            const Icon = m.icon;
-            return (
-              <Card key={m.title} padding="md" className="food-card-hover space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-btn bg-swiggy-orange-tint text-swiggy-orange">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <span className="text-[11px] font-extrabold font-mono text-swiggy-text-muted">{m.num}</span>
-                </div>
-                <h3 className="text-[16px] font-extrabold text-swiggy-navy">{m.title}</h3>
-                <p className="text-[12.5px] text-swiggy-text-secondary leading-relaxed">{m.desc}</p>
-              </Card>
-            );
-          })}
         </div>
       </section>
     </div>
