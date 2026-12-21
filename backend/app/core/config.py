@@ -95,7 +95,18 @@ class Settings(BaseSettings):
     SWIGGY_MCP_ENDPOINT: str = "https://mcp.swiggy.com/food"
     SWIGGY_MCP_API_KEY: str = ""
     SWIGGY_MCP_FAILURE_RATE: float = 0.0
-    SWIGGY_MCP_LATENCY_MS: int = 40
+    SWIGGY_MCP_LATENCY_MS: int = 0
+
+    # Real SMS OTP Provider ("twilio" | "msg91" | "unconfigured")
+    OTP_PROVIDER: str = "unconfigured"
+    OTP_TTL_SECONDS: int = 300
+    OTP_RESEND_COOLDOWN_SECONDS: int = 30
+    OTP_MAX_ATTEMPTS: int = 5
+    TWILIO_ACCOUNT_SID: str = ""
+    TWILIO_AUTH_TOKEN: str = ""
+    TWILIO_VERIFY_SERVICE_SID: str = ""
+    MSG91_AUTH_KEY: str = ""
+    MSG91_TEMPLATE_ID: str = ""
 
     # BreakClock & Operational Thresholds
     MIN_PREP_SAMPLES: int = 5

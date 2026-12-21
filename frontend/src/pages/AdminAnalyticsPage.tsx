@@ -151,7 +151,7 @@ export function AdminAnalyticsPage() {
     return (
       <EmptyState
         title="Operations analytics unavailable"
-        description={(error as any)?.message || 'Sign in as ADMIN to view operations & unit economics.'}
+        description={(error as any)?.message || 'Please login with an Admin account to view operations analytics.'}
       />
     );
   }

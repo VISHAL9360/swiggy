@@ -125,7 +125,6 @@ class MockSwiggyMcpClient(SwiggyMcpClient):
         external_serviceable: bool = True,
         written_campus_approval: bool = False,
     ) -> McpServiceabilityResult:
-        await self._simulate_latency()
         if not external_serviceable:
             return McpServiceabilityResult(
                 serviceable=False,
@@ -154,7 +153,6 @@ class MockSwiggyMcpClient(SwiggyMcpClient):
         )
 
     async def discover_restaurants(self, campus_id: str) -> Dict[str, Any]:
-        await self._simulate_latency()
         return {
             "campus_id": campus_id,
             "adapter_label": self.adapter_label,
@@ -163,7 +161,6 @@ class MockSwiggyMcpClient(SwiggyMcpClient):
         }
 
     async def get_menu(self, restaurant_id: str) -> Dict[str, Any]:
-        await self._simulate_latency()
         return {
             "restaurant_id": restaurant_id,
             "adapter_label": self.adapter_label,

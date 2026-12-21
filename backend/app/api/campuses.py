@@ -1,8 +1,9 @@
 from datetime import datetime, timedelta
-from typing import List
+import time as py_time
+from typing import List, Tuple
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -24,25 +25,26 @@ from app.services.seed_service import ensure_slots_for_date
 IST = ZoneInfo("Asia/Kolkata")
 router = APIRouter(prefix="/api/v1", tags=["campuses & timetable"])
 
+_CAMPUS_CACHE: Tuple[float, List[CampusOut]] = (0.0, [])
+_CAMPUS_CACHE_TTL_SEC = 60.0
+
 
 @router.get("/campuses", response_model=List[CampusOut])
-async def list_campuses(db: AsyncSession = Depends(get_db)):
+async def list_campuses(response: Response, db: AsyncSession = Depends(get_db)):
+    global _CAMPUS_CACHE
+    response.headers["Cache-Control"] = "public, max-age=60"
+    now_mono = py_time.monotonic()
+    if _CAMPUS_CACHE[1] and (now_mono - _CAMPUS_CACHE[0]) < _CAMPUS_CACHE_TTL_SEC:
+        return _CAMPUS_CACHE[1]
+
     campuses = list(
         (await db.execute(select(Campus).options(selectinload(Campus.pickup_points)).order_by(Campus.name.asc())))
         .scalars()
         .all()
     )
-    mcp = get_swiggy_mcp_client()
     out: List[CampusOut] = []
     for c in campuses:
         default_pp = c.pickup_points[0] if c.pickup_points else None
-        await mcp.check_serviceability(
-            c.code,
-            default_pp.code if default_pp else "EXT-HWY",
-            gate_restricted=c.gate_restricted,
-            external_serviceable=c.external_serviceable,
-            written_campus_approval=bool(getattr(c, "written_campus_approval", False)),
-        )
         mode_info = resolve_operating_mode(c, default_pp)
         dto = CampusOut(
             id=c.id,
@@ -61,6 +63,7 @@ async def list_campuses(db: AsyncSession = Depends(get_db)):
             effective_mode_reason=mode_info["reason"],
         )
         out.append(dto)
+    _CAMPUS_CACHE = (now_mono, out)
     return out
 
 

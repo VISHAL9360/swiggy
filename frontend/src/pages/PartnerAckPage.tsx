@@ -133,7 +133,7 @@ export function PartnerAckPage() {
     return (
       <EmptyState
         title="Partner ACK console unavailable"
-        description={(error as any)?.message || 'Sign in with a Partner or Admin account.'}
+        description={(error as any)?.message || 'Please login with a Partner or Admin account.'}
       />
     );
   }

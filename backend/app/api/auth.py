@@ -1,9 +1,17 @@
-from typing import Dict
+import asyncio
+import hashlib
+import hmac
+import secrets
+import time
+from typing import Dict, Optional, Tuple
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import ROLES, create_access_token, hash_password, verify_password
 from app.models.entities import Campus, PickupPoint, User
@@ -18,8 +26,42 @@ from app.schemas.api import (
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
-# In-memory simulated OTP store for phone login demo
-_SIMULATED_OTP_STORE: Dict[str, str] = {}
+ROLE_EMAIL_DOMAINS: Dict[str, Tuple[str, str]] = {
+    "STUDENT": ("@gmail.com", "vishal@gmail.com"),
+    "RESTAURANT": ("@partner.co", "vishal@partner.co"),
+    "GATE_STAFF": ("@gatestaff.co", "vishal@gatestaff.co"),
+    "ADMIN": ("@admin.co", "vishal@admin.co"),
+}
+
+# Server-side hashed OTP store (phone -> {hash, expires_at, attempts, last_sent_at})
+_OTP_STORE: Dict[str, Dict[str, object]] = {}
+
+
+def _validate_role_email(email: str, role: str) -> None:
+    normalized = email.strip().lower()
+    rule = ROLE_EMAIL_DOMAINS.get(role)
+    if not rule:
+        return
+    required_domain, example = rule
+    if not normalized.endswith(required_domain):
+        role_label = {
+            "STUDENT": "Student",
+            "RESTAURANT": "Partner",
+            "GATE_STAFF": "Gate Staff",
+            "ADMIN": "Admin",
+        }.get(role, role)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"{role_label} accounts must use a {required_domain} email (example: {example}).",
+        )
+
+
+def _hash_otp(phone: str, otp: str, secret: str) -> str:
+    return hmac.new(
+        secret.encode("utf-8"),
+        f"{phone}:{otp}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -28,9 +70,12 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
     if role not in ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of {ROLES}.")
     if role == "ADMIN":
-        raise HTTPException(status_code=403, detail="Self-registration as ADMIN is disabled.")
+        raise HTTPException(status_code=403, detail="Self-registration as Admin is disabled.")
 
-    existing = (await db.execute(select(User).where(User.email == payload.email.lower()))).scalar_one_or_none()
+    email_norm = payload.email.strip().lower()
+    _validate_role_email(email_norm, role)
+
+    existing = (await db.execute(select(User).where(User.email == email_norm))).scalar_one_or_none()
     if existing is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
 
@@ -45,11 +90,12 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
             ).scalars().first()
             preferred_pp_id = pp.id if pp else None
 
+    pw_hash = await asyncio.to_thread(hash_password, payload.password)
     user = User(
-        email=payload.email.lower(),
-        phone=payload.phone,
+        email=email_norm,
+        phone=payload.phone.strip() if payload.phone else None,
         full_name=payload.full_name.strip(),
-        password_hash=hash_password(payload.password),
+        password_hash=pw_hash,
         role=role,
         campus_id=campus_id,
         preferred_pickup_point_id=preferred_pp_id,
@@ -64,47 +110,172 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 
 @router.post("/login", response_model=TokenResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    user = (await db.execute(select(User).where(User.email == payload.email.lower()))).scalar_one_or_none()
-    if user is None or not verify_password(payload.password, user.password_hash):
+    email_norm = payload.email.strip().lower()
+    expected_role = payload.expected_role.strip().upper() if payload.expected_role else None
+
+    if expected_role:
+        if expected_role not in ROLES:
+            raise HTTPException(status_code=400, detail="Invalid login role specified.")
+        _validate_role_email(email_norm, expected_role)
+
+    user = (await db.execute(select(User).where(User.email == email_norm))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    valid = await asyncio.to_thread(verify_password, payload.password, user.password_hash)
+    if not valid:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled.")
+    if expected_role and user.role != expected_role:
+        raise HTTPException(
+            status_code=403,
+            detail=f"This account does not have access to the {expected_role.replace('_', ' ').title()} login portal.",
+        )
 
     token = create_access_token(user.id, user.email, user.role)
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
-@router.post("/otp/request")
-async def request_simulated_otp(payload: OtpRequestPayload, db: AsyncSession = Depends(get_db)):
-    user = (await db.execute(select(User).where(User.phone == payload.phone.strip()))).scalar_one_or_none()
-    if user is None:
-        raise HTTPException(
-            status_code=404,
-            detail="No BreakBite account found for this phone number. Try +919876543210 or register first.",
-        )
-    demo_otp = "123456"
-    _SIMULATED_OTP_STORE[payload.phone.strip()] = demo_otp
+@router.get("/otp/status")
+async def otp_status():
+    settings = get_settings()
+    provider = settings.OTP_PROVIDER.strip().lower()
+    configured = provider in ("twilio", "msg91")
     return {
-        "sent": True,
-        "adapter_label": "SIMULATED",
-        "phone": payload.phone.strip(),
-        "demo_otp": demo_otp,
-        "message": "Simulated OTP generated (123456). No external SMS gateway called.",
+        "configured": configured,
+        "provider": provider if configured else "none",
+        "resend_cooldown_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
     }
 
 
-@router.post("/otp/verify", response_model=TokenResponse)
-async def verify_simulated_otp(payload: OtpVerifyPayload, db: AsyncSession = Depends(get_db)):
-    phone = payload.phone.strip()
-    expected = _SIMULATED_OTP_STORE.get(phone, "123456")
-    if payload.otp.strip() != expected:
-        raise HTTPException(status_code=401, detail="Invalid simulated OTP code. Use 123456.")
+@router.post("/otp/request")
+async def request_otp(payload: OtpRequestPayload, db: AsyncSession = Depends(get_db)):
+    settings = get_settings()
+    phone = payload.phone.strip().replace(" ", "")
+    provider = settings.OTP_PROVIDER.strip().lower()
+
+    if provider == "unconfigured":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Live SMS OTP is not connected to an SMS gateway yet. "
+                "Please login with your @gmail.com email and password, or configure "
+                "Twilio Verify / MSG91 / Supabase Phone Auth."
+            ),
+        )
 
     user = (await db.execute(select(User).where(User.phone == phone))).scalar_one_or_none()
     if user is None:
-        raise HTTPException(status_code=404, detail="Phone number not linked to any user.")
+        raise HTTPException(
+            status_code=404,
+            detail="No BreakBite student account is linked to this phone number. Create an account first.",
+        )
 
-    _SIMULATED_OTP_STORE.pop(phone, None)
+    now = time.monotonic()
+    prev = _OTP_STORE.get(phone)
+    if prev and (now - float(prev["last_sent_at"])) < settings.OTP_RESEND_COOLDOWN_SECONDS:
+        wait_s = int(settings.OTP_RESEND_COOLDOWN_SECONDS - (now - float(prev["last_sent_at"])))
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Please wait {max(1, wait_s)}s before requesting another OTP.",
+        )
+
+    if provider == "twilio":
+        if not (settings.TWILIO_ACCOUNT_SID and settings.TWILIO_AUTH_TOKEN and settings.TWILIO_VERIFY_SERVICE_SID):
+            raise HTTPException(status_code=503, detail="Twilio Verify credentials are incomplete on the server.")
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.post(
+                f"https://verify.twilio.com/v2/Services/{settings.TWILIO_VERIFY_SERVICE_SID}/Verifications",
+                data={"To": phone, "Channel": "sms"},
+                auth=(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN),
+            )
+            if res.status_code >= 400:
+                raise HTTPException(status_code=502, detail="SMS provider rejected OTP dispatch. Check phone format (+91...).")
+        _OTP_STORE[phone] = {"last_sent_at": now, "provider": "twilio"}
+        return {
+            "sent": True,
+            "provider": "twilio",
+            "phone": phone,
+            "resend_after_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
+            "message": "Verification code sent via SMS.",
+        }
+
+    if provider == "msg91":
+        if not (settings.MSG91_AUTH_KEY and settings.MSG91_TEMPLATE_ID):
+            raise HTTPException(status_code=503, detail="MSG91 credentials are incomplete on the server.")
+        otp_code = f"{secrets.randbelow(900000) + 100000:06d}"
+        mobile_digits = phone.lstrip("+")
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.post(
+                "https://control.msg91.com/api/v5/otp",
+                params={"template_id": settings.MSG91_TEMPLATE_ID, "mobile": mobile_digits, "otp": otp_code},
+                headers={"authkey": settings.MSG91_AUTH_KEY, "Content-Type": "application/json"},
+            )
+            if res.status_code >= 400:
+                raise HTTPException(status_code=502, detail="MSG91 rejected OTP dispatch. Check phone format and DLT template.")
+        _OTP_STORE[phone] = {
+            "provider": "msg91",
+            "hash": _hash_otp(phone, otp_code, settings.JWT_SECRET),
+            "expires_at": now + settings.OTP_TTL_SECONDS,
+            "attempts": 0,
+            "last_sent_at": now,
+        }
+        return {
+            "sent": True,
+            "provider": "msg91",
+            "phone": phone,
+            "resend_after_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
+            "message": "Verification code sent via SMS.",
+        }
+
+    raise HTTPException(status_code=503, detail=f"Unsupported OTP provider: {provider}.")
+
+
+@router.post("/otp/verify", response_model=TokenResponse)
+async def verify_otp(payload: OtpVerifyPayload, db: AsyncSession = Depends(get_db)):
+    settings = get_settings()
+    phone = payload.phone.strip().replace(" ", "")
+    otp = payload.otp.strip()
+    provider = settings.OTP_PROVIDER.strip().lower()
+
+    if provider == "unconfigured":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Live SMS OTP is not connected yet. Please login with email and password.",
+        )
+
+    if provider == "twilio":
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            res = await client.post(
+                f"https://verify.twilio.com/v2/Services/{settings.TWILIO_VERIFY_SERVICE_SID}/VerificationCheck",
+                data={"To": phone, "Code": otp},
+                auth=(settings.TWILIO_ACCOUNT_SID, settings.TWILIO_AUTH_TOKEN),
+            )
+            if res.status_code >= 400 or res.json().get("status") != "approved":
+                raise HTTPException(status_code=401, detail="Invalid or expired OTP code.")
+    else:
+        record = _OTP_STORE.get(phone)
+        if not record or "hash" not in record:
+            raise HTTPException(status_code=401, detail="No active OTP request found. Request a new code.")
+        now = time.monotonic()
+        if now > float(record["expires_at"]):
+            _OTP_STORE.pop(phone, None)
+            raise HTTPException(status_code=401, detail="OTP expired. Please request a new code.")
+        attempts = int(record["attempts"]) + 1
+        record["attempts"] = attempts
+        if attempts > settings.OTP_MAX_ATTEMPTS:
+            _OTP_STORE.pop(phone, None)
+            raise HTTPException(status_code=429, detail="Too many wrong attempts. Request a new OTP.")
+        expected_hash = str(record["hash"])
+        if not hmac.compare_digest(_hash_otp(phone, otp, settings.JWT_SECRET), expected_hash):
+            raise HTTPException(status_code=401, detail="Invalid OTP code.")
+        _OTP_STORE.pop(phone, None)
+
+    user = (await db.execute(select(User).where(User.phone == phone))).scalar_one_or_none()
+    if user is None:
+        raise HTTPException(status_code=404, detail="Phone number not linked to any account.")
+
     token = create_access_token(user.id, user.email, user.role)
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 

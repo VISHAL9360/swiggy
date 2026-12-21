@@ -27,6 +27,7 @@ class RegisterRequest(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+    expected_role: Optional[str] = None
 
 
 class OtpRequestPayload(BaseModel):

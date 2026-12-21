@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { Clock, LogOut, ShoppingBag, ChevronDown } from 'lucide-react';
 import { User } from '../../types';
 import { CLOCK_PRESETS, useClock } from '../../context/ClockContext';
@@ -24,8 +24,6 @@ export function Navbar({
   homeRoute: string;
   onLogout: () => void;
 }) {
-  const location = useLocation();
-  const navigate = useNavigate();
   const { simulatedTime, setSimulatedTime, isSimulated, clockLabel } = useClock();
   const { totalQty } = useCart();
 
@@ -42,18 +40,6 @@ export function Navbar({
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
-
-  const handleSignInClick = () => {
-    window.dispatchEvent(new CustomEvent('breakbite:focus-signin'));
-    if (location.pathname !== '/') {
-      navigate('/#auth-card');
-      return;
-    }
-    const card = document.getElementById('auth-card');
-    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const emailInput = document.getElementById('login-email') as HTMLInputElement | null;
-    emailInput?.focus();
-  };
 
   return (
     <header className="sticky top-0 z-40 bg-swiggy-white shadow-swiggy-nav border-b border-swiggy-border">
@@ -208,9 +194,19 @@ export function Navbar({
               </Button>
             </div>
           ) : (
-            <Button variant="primary" size="sm" onClick={handleSignInClick}>
-              Sign In
-            </Button>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/login/student?tab=signup"
+                className="hidden sm:inline-flex items-center rounded-btn border border-swiggy-border bg-swiggy-white hover:border-swiggy-orange px-3 py-1.5 text-[12.5px] font-bold text-swiggy-navy whitespace-nowrap"
+              >
+                Create Account
+              </Link>
+              <Link to="/login">
+                <Button variant="primary" size="sm">
+                  Login
+                </Button>
+              </Link>
+            </div>
           )}
         </div>
       </div>

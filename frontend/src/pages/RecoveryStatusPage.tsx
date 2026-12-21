@@ -106,7 +106,7 @@ export function RecoveryStatusPage() {
     return (
       <EmptyState
         title="Availability status unavailable"
-        description="Sign in to view live campus pickup availability and pending order checks."
+        description="Please login to view live campus pickup availability and pending order checks."
       />
     );
   }

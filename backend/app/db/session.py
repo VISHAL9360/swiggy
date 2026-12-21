@@ -50,10 +50,11 @@ def _create_primary_engine() -> AsyncEngine:
     return create_async_engine(
         settings.effective_async_database_url,
         echo=False,
-        pool_pre_ping=True,
+        pool_pre_ping=False,
         pool_size=10,
         max_overflow=20,
-        pool_recycle=300,
+        pool_recycle=120,
+        pool_timeout=15,
         connect_args=build_async_connect_args(settings.should_require_db_ssl, using_sqlite=False),
     )
 

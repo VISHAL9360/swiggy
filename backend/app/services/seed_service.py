@@ -1,9 +1,10 @@
 import json
+import os
 import random
 import uuid
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
-from typing import Optional
+from typing import Dict, Optional, Set, Tuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
@@ -29,6 +30,11 @@ from app.models.entities import (
 )
 
 IST = ZoneInfo("Asia/Kolkata")
+_ENSURED_SLOTS_CACHE: Set[Tuple[str, date]] = set()
+
+
+def invalidate_slot_ensure_cache() -> None:
+    _ENSURED_SLOTS_CACHE.clear()
 
 
 async def ensure_slots_for_date(
@@ -36,8 +42,13 @@ async def ensure_slots_for_date(
     campus: Campus,
     target_date: date,
     now_utc: Optional[datetime] = None,
+    force: bool = False,
 ) -> None:
-    """Ensures slots exist for every active campus break window x active restaurant on target_date."""
+    """Ensures slots exist for every active campus break window x active restaurant on target_date in 1 batched query."""
+    cache_key = (campus.id, target_date)
+    if not force and cache_key in _ENSURED_SLOTS_CACHE:
+        return
+
     now_utc = now_utc or datetime.now(timezone.utc)
     bw_res = await db.execute(
         select(BreakWindow).where(
@@ -64,6 +75,16 @@ async def ensure_slots_for_date(
     if default_pp is None:
         default_pp = next((p for p in pickup_points if p.mode == "B"), pickup_points[0])
 
+    existing_rows = (
+        await db.execute(
+            select(Slot.restaurant_id, Slot.break_window_id).where(
+                Slot.campus_id == campus.id,
+                Slot.slot_date == target_date,
+            )
+        )
+    ).all()
+    existing_keys: Set[Tuple[str, str]] = {(r[0], r[1]) for r in existing_rows}
+
     for bw in campus_breaks:
         hh, mm = map(int, bw.start_time.split(":"))
         local_dt = datetime.combine(target_date, time(hh, mm), tzinfo=IST)
@@ -72,16 +93,7 @@ async def ensure_slots_for_date(
         quick_opens = target_utc - timedelta(minutes=bw.quick_pick_open_minutes)
 
         for rest in restaurants:
-            existing = (
-                await db.execute(
-                    select(Slot).where(
-                        Slot.restaurant_id == rest.id,
-                        Slot.slot_date == target_date,
-                        Slot.break_window_id == bw.id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if existing is None:
+            if (rest.id, bw.id) not in existing_keys:
                 db.add(
                     Slot(
                         campus_id=campus.id,
@@ -105,6 +117,84 @@ async def ensure_slots_for_date(
                         operating_mode=campus.serviceability_mode,
                     )
                 )
+    _ENSURED_SLOTS_CACHE.add(cache_key)
+
+
+async def ensure_domain_role_users(db: AsyncSession, campus: Campus) -> None:
+    """Idempotently ensures canonical domain role accounts exist for Student, Partner, Gate Staff, and Admin."""
+    desired_emails = (
+        "vishal@gmail.com",
+        "vishal@partner.co",
+        "vishal@gatestaff.co",
+        "vishal@admin.co",
+    )
+    existing_emails = set(
+        (await db.execute(select(User.email).where(User.email.in_(desired_emails)))).scalars().all()
+    )
+    if len(existing_emails) == len(desired_emails):
+        return
+
+    rest = (
+        await db.execute(
+            select(Restaurant).where(Restaurant.campus_id == campus.id, Restaurant.is_active.is_(True)).order_by(Restaurant.name.asc())
+        )
+    ).scalars().first()
+    pickup_points = list(
+        (
+            await db.execute(
+                select(PickupPoint).where(PickupPoint.campus_id == campus.id, PickupPoint.is_active.is_(True))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    pp_ext = next((p for p in pickup_points if p.mode == "B"), pickup_points[0] if pickup_points else None)
+    pp_gate = next((p for p in pickup_points if p.mode == "A"), pp_ext)
+
+    seed_password = os.getenv("SEED_DEFAULT_PASSWORD", "BreakBite@123")
+    pw_hash = hash_password(seed_password)
+
+    candidates: Dict[str, User] = {
+        "vishal@gmail.com": User(
+            email="vishal@gmail.com",
+            phone=None,
+            full_name="Vishal (Student)",
+            password_hash=pw_hash,
+            role="STUDENT",
+            campus_id=campus.id,
+            preferred_pickup_point_id=pp_ext.id if pp_ext else None,
+        ),
+        "vishal@partner.co": User(
+            email="vishal@partner.co",
+            phone=None,
+            full_name=f"Vishal ({rest.name if rest else 'Partner Kitchen'})",
+            password_hash=pw_hash,
+            role="RESTAURANT",
+            campus_id=campus.id,
+            restaurant_id=rest.id if rest else None,
+        ),
+        "vishal@gatestaff.co": User(
+            email="vishal@gatestaff.co",
+            phone=None,
+            full_name="Vishal (Gate Staff)",
+            password_hash=pw_hash,
+            role="GATE_STAFF",
+            campus_id=campus.id,
+            preferred_pickup_point_id=pp_gate.id if pp_gate else None,
+        ),
+        "vishal@admin.co": User(
+            email="vishal@admin.co",
+            phone=None,
+            full_name="Vishal (Admin)",
+            password_hash=pw_hash,
+            role="ADMIN",
+            campus_id=campus.id,
+        ),
+    }
+
+    for email, user in candidates.items():
+        if email not in existing_emails:
+            db.add(user)
 
 
 async def seed_database(db: AsyncSession) -> None:
@@ -113,10 +203,10 @@ async def seed_database(db: AsyncSession) -> None:
         await db.execute(select(Campus).where(Campus.code == "SECE"))
     ).scalar_one_or_none()
     if existing_campus is not None:
-        # Ensure today's & tomorrow's slots exist even across days
+        await ensure_domain_role_users(db, existing_campus)
         today_ist = datetime.now(IST).date()
-        await ensure_slots_for_date(db, existing_campus, today_ist)
-        await ensure_slots_for_date(db, existing_campus, today_ist + timedelta(days=1))
+        await ensure_slots_for_date(db, existing_campus, today_ist, force=True)
+        await ensure_slots_for_date(db, existing_campus, today_ist + timedelta(days=1), force=True)
         await db.commit()
         return
 

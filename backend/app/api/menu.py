@@ -13,7 +13,7 @@ from app.api.breaks import parse_reference_now_ist
 from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.database import get_db
-from app.models.entities import BreakWindow, Campus, PickupPoint, Restaurant, Slot, User
+from app.models.entities import BreakWindow, Campus, Hold, PickupPoint, Restaurant, Slot, User
 from app.services.breakclock import evaluate_break_clock
 from app.services.capacity import compute_capacity_breakdown, expire_stale_holds_for_slot
 from app.services.recovery import resolve_operating_mode
@@ -76,7 +76,9 @@ async def get_quick_pick_menu(
 
     bw: Optional[BreakWindow] = None
     if break_id:
-        bw = (await db.execute(select(BreakWindow).where(BreakWindow.id == break_id))).scalar_one_or_none()
+        bw = next((cand for cand in all_bws if cand.id == break_id), None)
+        if bw is None:
+            bw = (await db.execute(select(BreakWindow).where(BreakWindow.id == break_id))).scalar_one_or_none()
     if bw is None:
         for cand in all_bws:
             hh, mm = map(int, cand.start_time.split(":"))
@@ -99,7 +101,6 @@ async def get_quick_pick_menu(
     duration_minutes = max(5, int((break_end_ist - target_ist).total_seconds() / 60.0))
 
     await ensure_slots_for_date(db, campus, target_ist.date(), now_utc=now_utc)
-    await db.flush()
 
     pp_id = pickup_point_id or current_user.preferred_pickup_point_id
     pp = (
@@ -162,22 +163,27 @@ async def get_quick_pick_menu(
         .all()
     )
 
-    response_restaurants: List[Dict[str, Any]] = []
-    for rest in restaurants:
-        await mcp.get_menu(rest.id)
-
-        slot = (
+    # Batch fetch all slots for this break window in ONE query (eliminates N+1 round-trips)
+    rest_ids = [r.id for r in restaurants]
+    slot_rows = list(
+        (
             await db.execute(
                 select(Slot).where(
-                    Slot.restaurant_id == rest.id,
+                    Slot.restaurant_id.in_(rest_ids),
                     Slot.slot_date == target_ist.date(),
                     Slot.target_handover_at == target_utc,
                 )
             )
-        ).scalars().first()
+        )
+        .scalars()
+        .all()
+    ) if rest_ids else []
+    slots_by_rest: Dict[str, Slot] = {s.restaurant_id: s for s in slot_rows}
 
-        if slot is None:
-            slot = Slot(
+    created_slots = False
+    for rest in restaurants:
+        if rest.id not in slots_by_rest:
+            new_slot = Slot(
                 campus_id=campus.id,
                 restaurant_id=rest.id,
                 break_window_id=bw.id,
@@ -198,10 +204,41 @@ async def get_quick_pick_menu(
                 status="OPEN",
                 operating_mode=mode_info["mode"],
             )
-            db.add(slot)
-            await db.flush()
+            db.add(new_slot)
+            slots_by_rest[rest.id] = new_slot
+            created_slots = True
 
-        await expire_stale_holds_for_slot(db, slot, datetime.now(timezone.utc))
+    if created_slots:
+        await db.flush()
+
+    # Batch check for expired holds across all displayed slots in ONE lightweight read query
+    slot_ids = [s.id for s in slots_by_rest.values() if s.id]
+    now_real_utc = datetime.now(timezone.utc)
+    dirty_slot_ids = set()
+    if slot_ids:
+        dirty_slot_ids = set(
+            (
+                await db.execute(
+                    select(Hold.slot_id)
+                    .where(
+                        Hold.slot_id.in_(slot_ids),
+                        Hold.status == "ACTIVE",
+                        Hold.expires_at <= now_real_utc,
+                    )
+                    .distinct()
+                )
+            )
+            .scalars()
+            .all()
+        )
+    for rest in restaurants:
+        slot = slots_by_rest[rest.id]
+        if slot.id in dirty_slot_ids:
+            await expire_stale_holds_for_slot(db, slot, now_real_utc)
+
+    response_restaurants: List[Dict[str, Any]] = []
+    for rest in restaurants:
+        slot = slots_by_rest[rest.id]
         cap_breakdown = compute_capacity_breakdown(
             slot.kitchen_limit,
             slot.transport_limit,
@@ -326,7 +363,8 @@ async def get_quick_pick_menu(
             }
         )
 
-    await db.commit()
+    if created_slots or dirty_slot_ids:
+        await db.commit()
 
     return {
         "mcp_mode": mcp.adapter_label,

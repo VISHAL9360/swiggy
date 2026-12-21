@@ -6,7 +6,7 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, expectedRole?: string) => Promise<User>;
   register: (payload: {
     email: string;
     password: string;
@@ -31,7 +31,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return null;
     }
   });
-  const [loading, setLoading] = useState<boolean>(!!localStorage.getItem('breakbite_token'));
+  const [loading, setLoading] = useState<boolean>(() => {
+    const hasToken = !!localStorage.getItem('breakbite_token');
+    const hasUser = !!localStorage.getItem('breakbite_user');
+    // Render optimistically from cache when both exist; revalidate /me silently in background
+    return hasToken && !hasUser;
+  });
 
   const persistAuth = (accessToken: string, userObj: User) => {
     localStorage.setItem('breakbite_token', accessToken);
@@ -67,10 +72,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, []);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, expectedRole?: string) => {
     const res = await apiFetch<{ access_token: string; user: User }>('/api/v1/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        ...(expectedRole ? { expected_role: expectedRole } : {}),
+      }),
     });
     persistAuth(res.access_token, res.user);
     return res.user;

@@ -18,6 +18,7 @@ export function DishVisual({
         src={imageUrl}
         alt={name}
         loading="lazy"
+        decoding="async"
         className={`object-cover ${muted ? 'grayscale-[55%] opacity-75' : ''} ${className}`}
       />
     );

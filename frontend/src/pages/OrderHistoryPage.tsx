@@ -57,7 +57,7 @@ export function OrderHistoryPage() {
     return (
       <EmptyState
         title="Could not load order history"
-        description="Please sign in again or check backend connectivity."
+        description="Please login again or check your internet connection."
       />
     );
   }
