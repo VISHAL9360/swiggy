@@ -98,27 +98,6 @@ export function StudentHomePage() {
 
   return (
     <div className="space-y-7 animate-fade-in-up">
-      {/* Mode B Default Notice */}
-      {data.operating_mode.mode !== 'A' && (
-        <div
-          className={`rounded-card border px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-[12.5px] ${
-            data.operating_mode.mode === 'B'
-              ? 'bg-swiggy-yellow-tint border-swiggy-yellow-border text-swiggy-yellow-dark'
-              : 'bg-swiggy-red-tint border-swiggy-red-border text-swiggy-red-dark'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>
-              <strong>{data.operating_mode.label}:</strong> {data.operating_mode.reason}
-            </span>
-          </div>
-          <Link to="/recovery" className="font-bold underline whitespace-nowrap">
-            View Mode Ladder →
-          </Link>
-        </div>
-      )}
-
       {/* Swiggy-inspired Orange/Navy Break-Pulse Hero */}
       <div className="grid gap-5 lg:grid-cols-12">
         <div className="lg:col-span-8 rounded-card-lg bg-gradient-to-br from-[#282C3F] via-[#282C3F] to-[#3B2A22] text-white p-6 sm:p-7 shadow-swiggy-hover flex flex-col justify-between gap-5">
