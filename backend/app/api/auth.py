@@ -20,7 +20,6 @@ from app.schemas.api import (
     OtpRequestPayload,
     OtpVerifyPayload,
     RegisterRequest,
-    SupabaseExchangeRequest,
     TokenResponse,
     UserOut,
 )
@@ -178,151 +177,9 @@ async def otp_status():
     configured = provider in ("twilio", "msg91")
     return {
         "configured": configured,
-        "provider": provider if configured else ("supabase" if settings.is_supabase_configured else "none"),
-        "supabase_configured": settings.is_supabase_configured,
+        "provider": provider if configured else "none",
         "resend_cooldown_seconds": settings.OTP_RESEND_COOLDOWN_SECONDS,
     }
-
-
-@router.post("/supabase/exchange", response_model=TokenResponse)
-async def exchange_supabase_token(payload: SupabaseExchangeRequest, db: AsyncSession = Depends(get_db)):
-    """Verifies a Supabase Auth access_token (Google OAuth or Phone SMS OTP) server-side and issues a BreakBite JWT."""
-    settings = get_settings()
-    if not settings.is_supabase_configured:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Supabase Auth is not configured on the backend.",
-        )
-
-    api_key = settings.SUPABASE_ANON_KEY or settings.SUPABASE_SERVICE_ROLE_KEY
-    if not api_key:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Supabase API key is missing on the backend.",
-        )
-
-    auth_url = f"{settings.SUPABASE_URL.rstrip('/')}/auth/v1/user"
-    try:
-        async with httpx.AsyncClient(timeout=12.0) as client:
-            res = await client.get(
-                auth_url,
-                headers={
-                    "Authorization": f"Bearer {payload.access_token}",
-                    "apikey": api_key,
-                },
-            )
-    except httpx.HTTPError:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Could not verify your login with Supabase Auth. Please retry.",
-        )
-
-    if res.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid or expired Google/SMS login session. Please try again.",
-        )
-
-    sb_user = res.json()
-    raw_email = (sb_user.get("email") or "").strip().lower()
-    raw_phone = (sb_user.get("phone") or "").strip()
-    if raw_phone and not raw_phone.startswith("+"):
-        raw_phone = f"+{raw_phone}"
-
-    metadata = sb_user.get("user_metadata") or {}
-    full_name = (
-        metadata.get("full_name")
-        or metadata.get("name")
-        or (raw_email.split("@")[0].replace(".", " ").title() if raw_email else "")
-        or "BreakBite User"
-    ).strip()[:120]
-
-    if not raw_email and not raw_phone:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Verified account is missing both email and phone number.",
-        )
-
-    # Locate existing BreakBite user by verified email or verified phone
-    user = None
-    if raw_email:
-        user = (
-            await db.execute(select(User).where(func.lower(User.email) == raw_email))
-        ).scalar_one_or_none()
-    if user is None and raw_phone:
-        user = (
-            await db.execute(select(User).where(User.phone == raw_phone))
-        ).scalar_one_or_none()
-
-    if user is not None:
-        if not user.is_active:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled.")
-        if raw_phone and not user.phone:
-            phone_taken = (
-                await db.execute(select(User.id).where(User.phone == raw_phone))
-            ).scalar_one_or_none()
-            if phone_taken is None:
-                user.phone = raw_phone
-                await db.commit()
-                await db.refresh(user)
-    else:
-        requested_role = (payload.role or "STUDENT").strip().upper()
-        if requested_role not in ROLES:
-            requested_role = "STUDENT"
-        if requested_role in ("ADMIN", "RESTAURANT", "GATE_STAFF") and not settings.ALLOW_PRIVILEGED_SIGNUP:
-            requested_role = "STUDENT"
-
-        synthetic_email = raw_email
-        if not synthetic_email:
-            digits = "".join(ch for ch in raw_phone if ch.isdigit())
-            synthetic_email = f"phone_{digits}@mobile.breakbite.co"
-            # Guard against rare collision
-            existing_syn = (
-                await db.execute(select(User.id).where(func.lower(User.email) == synthetic_email))
-            ).scalar_one_or_none()
-            if existing_syn is not None:
-                synthetic_email = f"phone_{digits}_{secrets.token_hex(3)}@mobile.breakbite.co"
-
-        campus = (await db.execute(select(Campus).order_by(Campus.created_at.asc()))).scalars().first()
-        campus_id = campus.id if campus else None
-        preferred_pp_id = None
-        restaurant_id = None
-        if campus_id:
-            pps = list(
-                (await db.execute(select(PickupPoint).where(PickupPoint.campus_id == campus_id))).scalars().all()
-            )
-            if pps:
-                if requested_role == "GATE_STAFF":
-                    preferred_pp_id = next((p.id for p in pps if p.mode == "A"), pps[0].id)
-                else:
-                    preferred_pp_id = next((p.id for p in pps if p.mode == "B"), pps[0].id)
-            if requested_role == "RESTAURANT":
-                rest = (
-                    await db.execute(
-                        select(Restaurant)
-                        .where(Restaurant.campus_id == campus_id, Restaurant.is_active.is_(True))
-                        .order_by(Restaurant.name.asc())
-                    )
-                ).scalars().first()
-                restaurant_id = rest.id if rest else None
-
-        random_pw_hash = await asyncio.to_thread(hash_password, secrets.token_urlsafe(32))
-        user = User(
-            email=synthetic_email,
-            phone=raw_phone or None,
-            full_name=full_name,
-            password_hash=random_pw_hash,
-            role=requested_role,
-            campus_id=campus_id,
-            restaurant_id=restaurant_id,
-            preferred_pickup_point_id=preferred_pp_id,
-        )
-        db.add(user)
-        await db.commit()
-        await db.refresh(user)
-
-    token = create_access_token(user.id, user.email, user.role)
-    return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 
 @router.post("/otp/request")

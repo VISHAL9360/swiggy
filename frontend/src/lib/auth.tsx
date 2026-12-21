@@ -15,7 +15,6 @@ interface AuthContextValue {
     role?: string;
   }) => Promise<User>;
   verifyOtpLogin: (phone: string, otp: string) => Promise<User>;
-  exchangeSupabaseToken: (accessToken: string, role?: string) => Promise<User>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -110,18 +109,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const exchangeSupabaseToken = async (accessToken: string, role?: string) => {
-    const res = await apiFetch<{ access_token: string; user: User }>('/api/v1/auth/supabase/exchange', {
-      method: 'POST',
-      body: JSON.stringify({ access_token: accessToken, role: role || 'STUDENT' }),
-    });
-    persistAuth(res.access_token, res.user);
-    return res.user;
-  };
-
   return (
     <AuthContext.Provider
-      value={{ user, token, loading, login, register, verifyOtpLogin, exchangeSupabaseToken, logout, refreshUser }}
+      value={{ user, token, loading, login, register, verifyOtpLogin, logout, refreshUser }}
     >
       {children}
     </AuthContext.Provider>
