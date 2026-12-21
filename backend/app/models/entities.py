@@ -38,8 +38,9 @@ class Campus(Base):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     code: Mapped[str] = mapped_column(String(32), unique=True, nullable=False, index=True)
     city: Mapped[str] = mapped_column(String(80), nullable=False)
-    serviceability_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="A")
-    gate_restricted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    serviceability_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="B")
+    written_campus_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    gate_restricted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     external_serviceable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     simulation_allowed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     baseline_break_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=26)
@@ -154,6 +155,7 @@ class MenuItem(Base):
     staging_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     margin_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
     prep_samples_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    telemetry_missing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     image_url: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     is_available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
 
@@ -191,7 +193,7 @@ class Slot(Base):
     held_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     confirmed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="OPEN", index=True)
-    operating_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="A")
+    operating_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="B")
     first_order_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     ack_deadline_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     acked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -226,6 +228,7 @@ class Hold(Base):
             "user_id",
             unique=True,
             postgresql_where=text("status = 'ACTIVE'"),
+            sqlite_where=text("status = 'ACTIVE'"),
         ),
     )
 
@@ -253,7 +256,8 @@ class Order(Base):
     consent_accepted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     mcp_mode: Mapped[str] = mapped_column(String(24), nullable=False, default="SIMULATED")
     external_mcp_order_id: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
-    operating_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="A")
+    operating_mode: Mapped[str] = mapped_column(String(8), nullable=False, default="B")
+    order_classification: Mapped[str] = mapped_column(String(16), nullable=False, default="NET_NEW")  # NET_NEW | SHIFTED
 
     eta_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     handover_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

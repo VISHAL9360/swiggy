@@ -60,7 +60,9 @@ async def ensure_slots_for_date(
     if not pickup_points or not restaurants or not campus_breaks:
         return
 
-    default_pp = next((p for p in pickup_points if not p.is_restricted and p.mode == "A"), pickup_points[0])
+    default_pp = next((p for p in pickup_points if p.mode == campus.serviceability_mode), None)
+    if default_pp is None:
+        default_pp = next((p for p in pickup_points if p.mode == "B"), pickup_points[0])
 
     for bw in campus_breaks:
         hh, mm = map(int, bw.start_time.split(":"))
@@ -118,13 +120,14 @@ async def seed_database(db: AsyncSession) -> None:
         await db.commit()
         return
 
-    # 1. Campus
+    # 1. Campus — Launch defaults to Mode B until written campus approval unlocks Mode A!
     campus = Campus(
         name="Sri Eshwar College of Engineering",
         code="SECE",
         city="Coimbatore",
-        serviceability_mode="A",
-        gate_restricted=False,
+        serviceability_mode="B",
+        written_campus_approval=False,
+        gate_restricted=True,
         external_serviceable=True,
         simulation_allowed=True,
         baseline_break_minutes=26,
@@ -188,12 +191,12 @@ async def seed_database(db: AsyncSession) -> None:
     db.add_all([rest_spice, rest_bowl])
     await db.flush()
 
-    # 4. Menu Items (4 per restaurant, all <= Rs.100, each has 1x 19-min prep dish that gets hidden!)
+    # 4. Menu Items (all <= Rs.100, demonstrating FEASIBLE, 19m INFEASIBLE, THIN SAMPLE, and MISSING DATA)
     spice_items = [
         MenuItem(
             restaurant_id=rest_spice.id,
             name="Crispy Veg Paneer Wrap",
-            description="Toasted tortilla wrap with spiced paneer, mint mayo & slaw (6-min fast prep).",
+            description="Toasted tortilla wrap with spiced paneer, mint mayo & crunchy slaw (6-min P90 prep).",
             price=Decimal("79.00"),
             category="Quick-Pick Wrap",
             is_veg=True,
@@ -203,12 +206,14 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([4.5, 5.0, 5.2, 5.8, 6.0]),
+            telemetry_missing=False,
+            image_url="/images/paneer-wrap.jpg",
             is_available=True,
         ),
         MenuItem(
             restaurant_id=rest_spice.id,
             name="Mini Masala Dosa Duo",
-            description="2 crisp pocket dosas with gun-powder podi & coconut chutney cup.",
+            description="2 crisp golden pocket dosas with gun-powder podi & fresh coconut chutney cup.",
             price=Decimal("65.00"),
             category="South Indian",
             is_veg=True,
@@ -218,12 +223,14 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([3.8, 4.0, 4.4, 4.9, 5.0]),
+            telemetry_missing=False,
+            image_url="/images/masala-dosa.jpg",
             is_available=True,
         ),
         MenuItem(
             restaurant_id=rest_spice.id,
             name="Filter Coffee & Bun Maska",
-            description="Warm butter-toasted sweet bun paired with spill-proof filter coffee flask.",
+            description="Warm butter-toasted sweet bun paired with frothy steel-tumbler filter coffee.",
             price=Decimal("49.00"),
             category="Snack Combo",
             is_veg=True,
@@ -233,6 +240,8 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([2.8, 3.0, 3.4, 3.9, 4.0]),
+            telemetry_missing=False,
+            image_url="/images/filter-coffee-bun.jpg",
             is_available=True,
         ),
         MenuItem(
@@ -248,6 +257,24 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([14.0, 15.0, 16.5, 18.0, 19.0]),
+            telemetry_missing=False,
+            image_url="/images/biryani-bowl.jpg",
+            is_available=True,
+        ),
+        MenuItem(
+            restaurant_id=rest_spice.id,
+            name="Loaded Masala Fries Cup",
+            description="New item (only 2 prep samples logged) — withheld by BreakClock until ≥5 samples confirm P90.",
+            price=Decimal("59.00"),
+            category="Snacks",
+            is_veg=True,
+            p50_prep_minutes=5,
+            p90_prep_minutes=7,
+            p90_travel_minutes=5,
+            staging_minutes=2,
+            margin_minutes=2,
+            prep_samples_json=json.dumps([4.8, 6.2]),
+            telemetry_missing=False,
             is_available=True,
         ),
     ]
@@ -256,7 +283,7 @@ async def seed_database(db: AsyncSession) -> None:
         MenuItem(
             restaurant_id=rest_bowl.id,
             name="Peri-Peri Chicken Roll",
-            description="Char-grilled chicken strips rolled in flaky paratha with peri-peri dip.",
+            description="Char-grilled chicken strips rolled in flaky paratha with creamy peri-peri dip.",
             price=Decimal("89.00"),
             category="Quick-Pick Roll",
             is_veg=False,
@@ -266,12 +293,14 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([4.8, 5.0, 5.3, 5.9, 6.0]),
+            telemetry_missing=False,
+            image_url="/images/chicken-roll.jpg",
             is_available=True,
         ),
         MenuItem(
             restaurant_id=rest_bowl.id,
             name="Classic Egg & Cheese Frankie",
-            description="Double-egg omelette wrap with cheddar melt & pickled onions.",
+            description="Double-egg omelette wrap with cheddar melt & crisp pickled red onions.",
             price=Decimal("69.00"),
             category="Quick-Pick Roll",
             is_veg=False,
@@ -281,12 +310,14 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([3.5, 4.0, 4.3, 4.8, 5.0]),
+            telemetry_missing=False,
+            image_url="/images/egg-frankie.jpg",
             is_available=True,
         ),
         MenuItem(
             restaurant_id=rest_bowl.id,
             name="Chilli Paneer Rice Cup",
-            description="Grab-and-go fried rice cup topped with smoky chilli paneer.",
+            description="Grab-and-go fried rice cup topped with smoky Indo-Chinese chilli paneer.",
             price=Decimal("85.00"),
             category="Mini Bowls",
             is_veg=True,
@@ -296,6 +327,7 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([3.9, 4.1, 4.5, 4.9, 5.0]),
+            telemetry_missing=False,
             is_available=True,
         ),
         MenuItem(
@@ -311,6 +343,23 @@ async def seed_database(db: AsyncSession) -> None:
             staging_minutes=2,
             margin_minutes=2,
             prep_samples_json=json.dumps([15.0, 16.0, 17.5, 18.5, 19.0]),
+            telemetry_missing=False,
+            is_available=True,
+        ),
+        MenuItem(
+            restaurant_id=rest_bowl.id,
+            name="Seasonal Millet Sundal Cup",
+            description="Awaiting partner prep telemetry — BreakClock suspends timed offer instead of guessing.",
+            price=Decimal("45.00"),
+            category="Snacks",
+            is_veg=True,
+            p50_prep_minutes=4,
+            p90_prep_minutes=6,
+            p90_travel_minutes=5,
+            staging_minutes=2,
+            margin_minutes=2,
+            prep_samples_json=json.dumps([]),
+            telemetry_missing=True,
             is_available=True,
         ),
     ]
@@ -326,7 +375,7 @@ async def seed_database(db: AsyncSession) -> None:
         password_hash=pw_hash,
         role="STUDENT",
         campus_id=campus.id,
-        preferred_pickup_point_id=pp_gate_a.id,
+        preferred_pickup_point_id=pp_ext_hwy.id,
     )
     u_student2 = User(
         email="rohan@sece.ac.in",
@@ -401,7 +450,7 @@ async def seed_database(db: AsyncSession) -> None:
     db.add_all([campus_bw_morning, campus_bw_lunch])
     await db.flush()
 
-    for stu, pp in [(u_student, pp_gate_a), (u_student2, pp_block_c)]:
+    for stu, pp in [(u_student, pp_ext_hwy), (u_student2, pp_ext_hwy)]:
         tt = Timetable(
             user_id=stu.id,
             campus_id=campus.id,
@@ -477,7 +526,8 @@ async def seed_database(db: AsyncSession) -> None:
         consent_accepted=True,
         mcp_mode="SIMULATED",
         external_mcp_order_id="SWG-SIM-SEED101",
-        operating_mode="A",
+        operating_mode="B",
+        order_classification="NET_NEW",
         eta_at=bowl_morning_slot.target_handover_at - timedelta(minutes=3),
         baseline_minutes=26,
         actual_minutes=5,
@@ -555,7 +605,8 @@ async def seed_database(db: AsyncSession) -> None:
         consent_accepted=True,
         mcp_mode="SIMULATED",
         external_mcp_order_id="SWG-SIM-SEED102",
-        operating_mode="A",
+        operating_mode="B",
+        order_classification="SHIFTED",
         eta_at=spice_morning_slot.target_handover_at - timedelta(minutes=3),
         baseline_minutes=26,
         actual_minutes=5,
@@ -665,7 +716,8 @@ async def seed_database(db: AsyncSession) -> None:
                 consent_accepted=True,
                 mcp_mode="SIMULATED",
                 external_mcp_order_id=f"SWG-SIM-H{days_ago:02d}{idx}",
-                operating_mode="A",
+                operating_mode="B",
+                order_classification="NET_NEW" if (idx + days_ago) % 3 != 0 else "SHIFTED",
                 eta_at=wave_target_utc - timedelta(minutes=3),
                 handover_at=None if is_failed else handover_ts,
                 baseline_minutes=26,

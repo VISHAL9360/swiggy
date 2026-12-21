@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Awaitable, Callable
 
@@ -5,18 +6,25 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.config import sanitize_log_message
+from app.core.config import get_settings, sanitize_log_message
 from app.db.session import AsyncSessionLocal, create_worker_engine, engine as primary_engine
 from app.services.capacity import expire_all_stale_holds
 from app.services.recovery import reconcile_unknown_orders, run_auto_close_check
 
 logger = logging.getLogger("breakbite.worker")
+settings = get_settings()
 
 scheduler = AsyncIOScheduler(timezone="UTC")
 
 LOCK_HOLD_EXPIRY = 910001
 LOCK_AUTO_CLOSE = 910002
 LOCK_RECONCILE = 910003
+
+_sqlite_locks: dict[int, asyncio.Lock] = {
+    LOCK_HOLD_EXPIRY: asyncio.Lock(),
+    LOCK_AUTO_CLOSE: asyncio.Lock(),
+    LOCK_RECONCILE: asyncio.Lock(),
+}
 
 _worker_engine: AsyncEngine | None = None
 
@@ -30,9 +38,17 @@ def _get_worker_engine() -> AsyncEngine:
 
 async def run_with_advisory_lock(lock_id: int, fn: Callable[[], Awaitable[int]]) -> int:
     """
-    Guards background jobs against duplicate execution across multiple FastAPI workers
-    using PostgreSQL pg_try_advisory_lock / pg_advisory_unlock.
+    Guards background jobs against duplicate execution:
+    - PostgreSQL: pg_try_advisory_lock / pg_advisory_unlock across multiple FastAPI workers.
+    - Local SQLite prototype: in-process asyncio.Lock (single-node safe).
     """
+    if settings.using_sqlite:
+        lock = _sqlite_locks.setdefault(lock_id, asyncio.Lock())
+        if lock.locked():
+            return 0
+        async with lock:
+            return await fn()
+
     lock_engine = _get_worker_engine()
     acquired = False
     async with lock_engine.connect() as lock_conn:
@@ -106,7 +122,8 @@ def start_scheduler() -> None:
     scheduler.add_job(_job_auto_close_slots, "interval", seconds=20, id="slot_auto_close", replace_existing=True)
     scheduler.add_job(_job_reconcile_unknown, "interval", seconds=30, id="order_reconciliation", replace_existing=True)
     scheduler.start()
-    logger.info("APScheduler background worker started (with PostgreSQL advisory locks).")
+    backend_label = "SQLite in-process locks" if settings.using_sqlite else "PostgreSQL advisory locks"
+    logger.info("APScheduler background worker started (%s).", backend_label)
 
 
 async def stop_scheduler() -> None:

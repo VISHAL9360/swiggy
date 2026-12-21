@@ -10,7 +10,8 @@ from app.adapters.swiggy_mcp import get_swiggy_mcp_client
 from app.api import admin, auth, breaks, campuses, gate, holds, menu, orders, partner, recovery, ws
 from app.core.config import get_settings, sanitize_log_message
 from app.core.rate_limit import RateLimitMiddleware
-from app.db.session import AsyncSessionLocal, engine
+from app.db.session import AsyncSessionLocal, Base, engine
+import app.models.entities  # noqa: F401
 from app.services.seed_service import seed_database
 from app.worker.scheduler import start_scheduler, stop_scheduler
 
@@ -22,9 +23,12 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
+        if settings.using_sqlite:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
         async with AsyncSessionLocal() as db:
             await seed_database(db)
-        logger.info("BreakBite database seeded/verified on startup.")
+        logger.info("BreakBite database seeded/verified on startup (%s).", "SQLite local" if settings.using_sqlite else "PostgreSQL")
     except Exception as exc:
         logger.warning("Startup seed check skipped/failed: %s", sanitize_log_message(str(exc)))
 
@@ -84,9 +88,11 @@ async def health():
         "status": "ok" if db_connected else "degraded",
         "service": "breakbite-api",
         "db_connected": db_connected,
+        "db_mode": "sqlite-local" if settings.using_sqlite else "postgresql",
         "db_latency_ms": latency_ms,
         "mcp_mode": mcp.adapter_label,
-        "pooler_prepared_statements_disabled": True,
+        "default_operating_mode": "B",
+        "pooler_prepared_statements_disabled": not settings.using_sqlite,
         "supabase_configured": settings.is_supabase_configured,
         "error": error_detail,
     }
@@ -98,7 +104,11 @@ async def system_status():
     return {
         "app": settings.APP_NAME,
         "mcp_mode": mcp.adapter_label,
+        "mcp_endpoint": settings.SWIGGY_MCP_ENDPOINT,
         "is_real_mcp": settings.is_real_mcp,
+        "db_mode": "sqlite-local" if settings.using_sqlite else "postgresql",
+        "default_operating_mode": "B",
+        "min_prep_samples": settings.MIN_PREP_SAMPLES,
         "supabase_configured": settings.is_supabase_configured,
         "storage_configured": settings.has_supabase_storage,
         "hold_ttl_seconds": settings.HOLD_TTL_SECONDS,

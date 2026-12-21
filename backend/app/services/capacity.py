@@ -1,14 +1,32 @@
+import asyncio
 import json
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models.entities import Hold, MenuItem, Slot
+
+HOLD_DISCLAIMER = (
+    "Internal BreakBite slot hold only — reserves wave slot capacity in this prototype "
+    "and does NOT lock a live restaurant kitchen or Swiggy delivery rider."
+)
+
+# Per-slot asyncio locks serialize concurrent local SQLite transactions cleanly.
+# On PostgreSQL, real row-level SELECT ... FOR UPDATE enforces cross-process atomicity.
+_sqlite_slot_locks: Dict[str, asyncio.Lock] = {}
+
+
+def _get_slot_lock(slot_id: str) -> asyncio.Lock:
+    lock = _sqlite_slot_locks.get(slot_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _sqlite_slot_locks[slot_id] = lock
+    return lock
 
 
 def compute_effective_capacity(
@@ -18,17 +36,40 @@ def compute_effective_capacity(
     time_limit: int,
     safety_limit: int,
 ) -> int:
-    """Capacity per slot = min(Kitchen, Transport, Pickup, Time, Safety) limits."""
+    """Capacity per slot = min(Kitchen, Route/Transport, Pickup, Time, Safety) limits."""
     return max(0, min(kitchen_limit, transport_limit, pickup_limit, time_limit, safety_limit))
+
+
+def compute_capacity_breakdown(
+    kitchen_limit: int,
+    transport_limit: int,
+    pickup_limit: int,
+    time_limit: int,
+    safety_limit: int,
+) -> Dict[str, Any]:
+    factors: List[Tuple[str, int]] = [
+        ("Kitchen", int(kitchen_limit)),
+        ("Route", int(transport_limit)),
+        ("Pickup", int(pickup_limit)),
+        ("Time", int(time_limit)),
+        ("Safety", int(safety_limit)),
+    ]
+    effective = max(0, min(v for _, v in factors))
+    bottlenecks = [name for name, val in factors if val == effective]
+    return {
+        "effective_capacity": effective,
+        "limiting_factors": bottlenecks,
+        "limiting_label": " & ".join(bottlenecks),
+        "factors": {name.lower(): val for name, val in factors},
+    }
 
 
 async def expire_stale_holds_for_slot(db: AsyncSession, slot: Slot, now: datetime) -> int:
     """Marks expired ACTIVE holds on a locked slot row as EXPIRED and releases capacity."""
-    stmt = (
-        select(Hold)
-        .where(Hold.slot_id == slot.id, Hold.status == "ACTIVE", Hold.expires_at <= now)
-        .with_for_update()
-    )
+    settings = get_settings()
+    stmt = select(Hold).where(Hold.slot_id == slot.id, Hold.status == "ACTIVE", Hold.expires_at <= now)
+    if not settings.using_sqlite:
+        stmt = stmt.with_for_update()
     res = await db.execute(stmt)
     expired_holds = list(res.scalars().all())
     if not expired_holds:
@@ -47,6 +88,7 @@ async def expire_stale_holds_for_slot(db: AsyncSession, slot: Slot, now: datetim
 
 async def expire_all_stale_holds(db: AsyncSession, now: Optional[datetime] = None) -> int:
     """Background worker helper: releases all expired ACTIVE holds across slots safely under lock."""
+    settings = get_settings()
     now = now or datetime.now(timezone.utc)
     stmt = select(Hold.slot_id).where(Hold.status == "ACTIVE", Hold.expires_at <= now).distinct()
     res = await db.execute(stmt)
@@ -54,27 +96,34 @@ async def expire_all_stale_holds(db: AsyncSession, now: Optional[datetime] = Non
     total_expired = 0
 
     for slot_id in slot_ids:
-        slot_stmt = select(Slot).where(Slot.id == slot_id).with_for_update()
-        slot_res = await db.execute(slot_stmt)
-        slot = slot_res.scalar_one_or_none()
-        if slot is not None:
-            total_expired += await expire_stale_holds_for_slot(db, slot, now)
+        async def _expire_one() -> int:
+            slot_stmt = select(Slot).where(Slot.id == slot_id)
+            if not settings.using_sqlite:
+                slot_stmt = slot_stmt.with_for_update()
+            slot_res = await db.execute(slot_stmt)
+            slot = slot_res.scalar_one_or_none()
+            if slot is not None:
+                return await expire_stale_holds_for_slot(db, slot, now)
+            return 0
+
+        if settings.using_sqlite:
+            async with _get_slot_lock(slot_id):
+                total_expired += await _expire_one()
+        else:
+            total_expired += await _expire_one()
 
     await db.commit()
     return total_expired
 
 
-async def create_atomic_hold(
+async def _create_atomic_hold_impl(
     db: AsyncSession,
     slot_id: str,
     user_id: str,
     items_payload: List[Dict[str, Any]],
     now: Optional[datetime] = None,
+    prevent_duplicate: bool = False,
 ) -> Hold:
-    """
-    Acquires a 2-minute slot hold inside a PostgreSQL transaction using SELECT ... FOR UPDATE.
-    Guarantees zero capacity overselling even under high parallel load.
-    """
     settings = get_settings()
     now = now or datetime.now(timezone.utc)
 
@@ -84,14 +133,14 @@ async def create_atomic_hold(
             detail="Cart must contain at least one item to acquire a slot hold.",
         )
 
-    # Acquire row-level lock on Slot
-    slot_stmt = select(Slot).where(Slot.id == slot_id).with_for_update()
+    slot_stmt = select(Slot).where(Slot.id == slot_id)
+    if not settings.using_sqlite:
+        slot_stmt = slot_stmt.with_for_update()
     slot_res = await db.execute(slot_stmt)
     slot = slot_res.scalar_one_or_none()
     if slot is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Break slot not found.")
 
-    # Clean up expired holds under the same slot lock
     await expire_stale_holds_for_slot(db, slot, now)
 
     if slot.status not in ("OPEN", "CLOSING"):
@@ -102,10 +151,9 @@ async def create_atomic_hold(
     if slot.operating_mode == "D":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Slot is disabled (Mode D) due to campus serviceability rules.",
+            detail="Slot is disabled (Mode D — no timed promise) due to campus serviceability rules.",
         )
 
-    # Validate items belong to this slot's restaurant and are available & <= Rs.100
     item_ids = [item["menu_item_id"] for item in items_payload]
     mi_res = await db.execute(
         select(MenuItem).where(MenuItem.id.in_(item_ids), MenuItem.restaurant_id == slot.restaurant_id)
@@ -120,6 +168,19 @@ async def create_atomic_hold(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Menu item {req_item['menu_item_id']} is unavailable for this restaurant slot.",
+            )
+        if getattr(mi, "telemetry_missing", False):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"'{mi.name}' is withheld due to missing prep telemetry and cannot hold a timed slot.",
+            )
+        samples = json.loads(mi.prep_samples_json or "[]")
+        if len(samples) < settings.MIN_PREP_SAMPLES:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"'{mi.name}' is withheld due to thin prep sample ({len(samples)}/{settings.MIN_PREP_SAMPLES} samples)."
+                ),
             )
         qty = int(req_item.get("quantity", 1))
         if qty < 1 or qty > 5:
@@ -139,20 +200,27 @@ async def create_atomic_hold(
             }
         )
 
-    # Release any previous ACTIVE hold for the same user on any slot if replacing cart, or update in place
-    existing_user_hold_stmt = (
-        select(Hold)
-        .where(Hold.user_id == user_id, Hold.status == "ACTIVE")
-        .with_for_update()
-    )
+    existing_user_hold_stmt = select(Hold).where(Hold.user_id == user_id, Hold.status == "ACTIVE")
+    if not settings.using_sqlite:
+        existing_user_hold_stmt = existing_user_hold_stmt.with_for_update()
     existing_holds = list((await db.execute(existing_user_hold_stmt)).scalars().all())
+
+    for eh in existing_holds:
+        if eh.slot_id == slot.id and prevent_duplicate:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="You already have an active internal hold on this break slot. Release it before creating another.",
+            )
+
     for eh in existing_holds:
         if eh.slot_id == slot.id:
             eh.status = "RELEASED"
             slot.held_count = max(0, slot.held_count - 1)
         else:
-            other_slot_res = await db.execute(select(Slot).where(Slot.id == eh.slot_id).with_for_update())
-            other_slot = other_slot_res.scalar_one_or_none()
+            other_stmt = select(Slot).where(Slot.id == eh.slot_id)
+            if not settings.using_sqlite:
+                other_stmt = other_stmt.with_for_update()
+            other_slot = (await db.execute(other_stmt)).scalar_one_or_none()
             eh.status = "RELEASED"
             if other_slot is not None:
                 other_slot.held_count = max(0, other_slot.held_count - 1)
@@ -183,21 +251,56 @@ async def create_atomic_hold(
     return hold
 
 
-async def release_hold(db: AsyncSession, hold_id: str, user_id: str) -> Hold:
-    now = datetime.now(timezone.utc)
-    hold_res = await db.execute(
-        select(Hold).where(Hold.id == hold_id, Hold.user_id == user_id).with_for_update()
+async def create_atomic_hold(
+    db: AsyncSession,
+    slot_id: str,
+    user_id: str,
+    items_payload: List[Dict[str, Any]],
+    now: Optional[datetime] = None,
+    prevent_duplicate: bool = False,
+) -> Hold:
+    """
+    Acquires a 2-minute internal slot hold atomically.
+    Uses PostgreSQL SELECT ... FOR UPDATE in prod and per-slot asyncio.Lock on local SQLite.
+    Guarantees zero capacity overselling under concurrent load.
+    """
+    settings = get_settings()
+    if settings.using_sqlite:
+        async with _get_slot_lock(slot_id):
+            return await _create_atomic_hold_impl(
+                db, slot_id, user_id, items_payload, now=now, prevent_duplicate=prevent_duplicate
+            )
+    return await _create_atomic_hold_impl(
+        db, slot_id, user_id, items_payload, now=now, prevent_duplicate=prevent_duplicate
     )
-    hold = hold_res.scalar_one_or_none()
+
+
+async def release_hold(db: AsyncSession, hold_id: str, user_id: str) -> Hold:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    stmt = select(Hold).where(Hold.id == hold_id, Hold.user_id == user_id)
+    if not settings.using_sqlite:
+        stmt = stmt.with_for_update()
+    hold = (await db.execute(stmt)).scalar_one_or_none()
     if hold is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hold not found.")
 
     if hold.status == "ACTIVE":
-        slot_res = await db.execute(select(Slot).where(Slot.id == hold.slot_id).with_for_update())
-        slot = slot_res.scalar_one_or_none()
-        hold.status = "EXPIRED" if hold.expires_at <= now else "RELEASED"
-        if slot is not None:
-            slot.held_count = max(0, slot.held_count - 1)
-        await db.commit()
-        await db.refresh(hold)
+        async def _release_slot():
+            s_stmt = select(Slot).where(Slot.id == hold.slot_id)
+            if not settings.using_sqlite:
+                s_stmt = s_stmt.with_for_update()
+            slot = (await db.execute(s_stmt)).scalar_one_or_none()
+            exp_utc = hold.expires_at if hold.expires_at.tzinfo else hold.expires_at.replace(tzinfo=timezone.utc)
+            hold.status = "EXPIRED" if exp_utc <= now else "RELEASED"
+            if slot is not None:
+                slot.held_count = max(0, slot.held_count - 1)
+            await db.commit()
+            await db.refresh(hold)
+
+        if settings.using_sqlite:
+            async with _get_slot_lock(hold.slot_id):
+                await _release_slot()
+        else:
+            await _release_slot()
     return hold

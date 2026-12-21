@@ -64,6 +64,7 @@ class CampusOut(BaseModel):
     code: str
     city: str
     serviceability_mode: str
+    written_campus_approval: bool = False
     gate_restricted: bool
     external_serviceable: bool
     simulation_allowed: bool
@@ -122,6 +123,7 @@ class HoldItemIn(BaseModel):
 class HoldCreateRequest(BaseModel):
     slot_id: str
     items: List[HoldItemIn] = Field(min_length=1)
+    prevent_duplicate: bool = False
 
 
 class HoldOut(BaseModel):
@@ -136,6 +138,9 @@ class HoldOut(BaseModel):
     platform_fee: float = 2.0
     discount: float = 4.0
     payable_total: float = 0.0
+    hold_disclaimer: str = (
+        "Internal BreakBite slot hold only — does NOT reserve a live kitchen or Swiggy rider."
+    )
     status: str
     expires_at: datetime
     created_at: datetime
@@ -194,6 +199,7 @@ class OrderOut(BaseModel):
     mcp_mode: str
     external_mcp_order_id: Optional[str] = None
     operating_mode: str
+    order_classification: str = "NET_NEW"
     eta_at: Optional[datetime] = None
     target_handover_at: Optional[datetime] = None
     handover_at: Optional[datetime] = None
@@ -224,6 +230,7 @@ class MenuItemCreateUpdate(BaseModel):
     p90_travel_minutes: int = Field(default=5, ge=1, le=30)
     staging_minutes: int = Field(default=2, ge=0, le=15)
     margin_minutes: int = Field(default=2, ge=0, le=15)
+    telemetry_missing: bool = False
     is_available: bool = True
 
 
@@ -255,13 +262,19 @@ class GateFailRequest(BaseModel):
 class EconomicsRequest(BaseModel):
     wave_size: int = Field(default=6, ge=1, le=20)
     completion_rate_pct: float = Field(default=100.0, ge=50.0, le=100.0)
+    gross_order_value: float = Field(default=79.0, ge=20.0, le=300.0)
     net_revenue_per_order: float = Field(default=40.0, ge=5.0, le=150.0)
     wave_rider_payout: float = Field(default=72.0, ge=20.0, le=250.0)
     payment_support_per_order: float = Field(default=3.50, ge=0.0, le=30.0)
     incentive_per_order: float = Field(default=2.50, ge=0.0, le=30.0)
+    net_new_share_pct: float = Field(default=100.0, ge=0.0, le=100.0)
+    baseline_contribution_per_order: float = Field(default=22.0, ge=-20.0, le=80.0)
+    pilot_setup_cost: float = Field(default=20000.0, ge=0.0, le=100000.0)
+    pilot_total_orders: int = Field(default=70, ge=10, le=500)
 
 
 class CampusModeToggleRequest(BaseModel):
+    written_campus_approval: Optional[bool] = None
     gate_restricted: Optional[bool] = None
     external_serviceable: Optional[bool] = None
     simulation_allowed: Optional[bool] = None

@@ -92,9 +92,10 @@ async def get_next_break(
     mcp = get_swiggy_mcp_client()
     await mcp.check_serviceability(
         campus.code,
-        pp.code if pp else "GATE-A",
+        pp.code if pp else "EXT-HWY",
         gate_restricted=campus.gate_restricted,
         external_serviceable=campus.external_serviceable,
+        written_campus_approval=bool(getattr(campus, "written_campus_approval", False)),
     )
     mode_info = resolve_operating_mode(campus, pp)
 

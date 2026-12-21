@@ -19,23 +19,23 @@ router = APIRouter(prefix="/api/v1/recovery", tags=["recovery"])
 MODE_LADDER = [
     {
         "mode": "A",
-        "title": "Mode A — Authorised Campus / Gate Pickup",
-        "description": "Direct staging at campus gate rack or courtyard bay with 60s QR/OTP handover.",
+        "title": "Mode A — Written Campus / Gate Approval",
+        "description": "Approved campus gate staging bay with SOP handover (simulated QR/OTP until live approval).",
     },
     {
         "mode": "B",
-        "title": "Mode B — External Serviceable Delivery Point",
-        "description": "Automatic fallback to nearest verified external gate/bus-stop point when campus entry is restricted.",
+        "title": "Mode B — Verified External Delivery Point (Default)",
+        "description": "Default launch operational mode using an existing verified, serviceable delivery point outside restricted campus gates.",
     },
     {
         "mode": "C",
-        "title": "Mode C — Fallback Service Mode",
-        "description": "External delivery serviceability unavailable; operates in fallback coordination mode.",
+        "title": "Mode C — Prototype-Only Simulation",
+        "description": "External delivery unserviceable; prototype simulation only — never offers a live timed guarantee.",
     },
     {
         "mode": "D",
-        "title": "Mode D — Slot Disabled (Zero Overpromising)",
-        "description": "Break slots disabled rather than risking mid-class food arrival.",
+        "title": "Mode D — No Timed Promise",
+        "description": "Timed offer suspended rather than risking mid-class arrival without a verified fulfilment path.",
     },
 ]
 
@@ -59,6 +59,7 @@ async def get_recovery_status(
                 "id": c.id,
                 "name": c.name,
                 "code": c.code,
+                "written_campus_approval": bool(getattr(c, "written_campus_approval", False)),
                 "gate_restricted": c.gate_restricted,
                 "external_serviceable": c.external_serviceable,
                 "simulation_allowed": c.simulation_allowed,
@@ -183,6 +184,8 @@ async def update_campus_operating_mode(
     if campus is None:
         raise HTTPException(status_code=404, detail="Campus not found.")
 
+    if payload.written_campus_approval is not None:
+        campus.written_campus_approval = payload.written_campus_approval
     if payload.gate_restricted is not None:
         campus.gate_restricted = payload.gate_restricted
     if payload.external_serviceable is not None:
@@ -192,14 +195,19 @@ async def update_campus_operating_mode(
     if payload.serviceability_mode is not None:
         campus.serviceability_mode = payload.serviceability_mode
         if payload.serviceability_mode == "A":
+            campus.written_campus_approval = True
             campus.gate_restricted = False
             campus.external_serviceable = True
         elif payload.serviceability_mode == "B":
+            campus.written_campus_approval = False
             campus.gate_restricted = True
             campus.external_serviceable = True
         elif payload.serviceability_mode == "C":
             campus.external_serviceable = False
             campus.simulation_allowed = True
+        elif payload.serviceability_mode == "D":
+            campus.external_serviceable = False
+            campus.simulation_allowed = False
 
     default_pp = campus.pickup_points[0] if campus.pickup_points else None
     mode_info = resolve_operating_mode(campus, default_pp)

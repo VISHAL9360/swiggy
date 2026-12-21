@@ -85,7 +85,17 @@ async def get_gate_queue(
             "break_time_recovered_minutes": o.break_time_recovered_minutes,
             "failure_reason": o.failure_reason,
             "has_active_token": token is not None,
-            "active_token_expires_in": max(0, int((token.expires_at - now).total_seconds())) if token else 0,
+            "active_token_expires_in": max(
+                0,
+                int(
+                    (
+                        (token.expires_at if token.expires_at.tzinfo else token.expires_at.replace(tzinfo=timezone.utc))
+                        - now
+                    ).total_seconds()
+                ),
+            )
+            if token
+            else 0,
             "items": [{"name": it.item_name, "quantity": it.quantity} for it in items],
         }
 

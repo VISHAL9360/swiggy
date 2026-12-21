@@ -25,7 +25,7 @@ from app.models.entities import (
 )
 from app.schemas.api import MenuItemCreateUpdate, PrepLogRequest, SlotLimitsUpdateRequest
 from app.services.breakclock import recompute_prep_quantiles
-from app.services.capacity import compute_effective_capacity, expire_stale_holds_for_slot
+from app.services.capacity import compute_capacity_breakdown, compute_effective_capacity, expire_stale_holds_for_slot
 from app.services.handover import issue_handover_token
 from app.services.storage import upload_menu_item_image
 
@@ -128,9 +128,13 @@ async def get_partner_console(
         ack_secs_left = None
         missing_ack_warning = False
         if s.first_order_at and not s.acked_at and s.ack_deadline_at:
-            ack_secs_left = max(0, int((s.ack_deadline_at - now).total_seconds()))
+            dl_utc = s.ack_deadline_at if s.ack_deadline_at.tzinfo else s.ack_deadline_at.replace(tzinfo=timezone.utc)
+            ack_secs_left = max(0, int((dl_utc - now).total_seconds()))
             missing_ack_warning = s.status == "OPEN" and any(o["status"] == "PLACED" for o in serialized_orders)
 
+        cap_info = compute_capacity_breakdown(
+            s.kitchen_limit, s.transport_limit, s.pickup_limit, s.time_limit, s.safety_limit
+        )
         slot_payloads.append(
             {
                 "id": s.id,
@@ -143,6 +147,7 @@ async def get_partner_console(
                 "time_limit": s.time_limit,
                 "safety_limit": s.safety_limit,
                 "capacity": s.capacity,
+                "limiting_label": cap_info["limiting_label"],
                 "held_count": s.held_count,
                 "confirmed_count": s.confirmed_count,
                 "remaining_capacity": max(0, s.capacity - (s.held_count + s.confirmed_count)),
@@ -210,6 +215,8 @@ async def get_partner_console(
                 "staging_minutes": m.staging_minutes,
                 "margin_minutes": m.margin_minutes,
                 "prep_samples": json.loads(m.prep_samples_json or "[]"),
+                "prep_sample_count": len(json.loads(m.prep_samples_json or "[]")),
+                "telemetry_missing": bool(getattr(m, "telemetry_missing", False)),
                 "image_url": m.image_url,
                 "is_available": m.is_available,
             }
@@ -534,7 +541,8 @@ async def create_menu_item(
         p90_travel_minutes=payload.p90_travel_minutes,
         staging_minutes=payload.staging_minutes,
         margin_minutes=payload.margin_minutes,
-        prep_samples_json=json.dumps([float(payload.p50_prep_minutes), float(payload.p90_prep_minutes)]),
+        prep_samples_json=json.dumps([] if payload.telemetry_missing else [float(payload.p50_prep_minutes), float(payload.p90_prep_minutes)]),
+        telemetry_missing=payload.telemetry_missing,
         is_available=payload.is_available,
     )
     db.add(item)
@@ -575,6 +583,7 @@ async def update_menu_item(
     item.p90_travel_minutes = payload.p90_travel_minutes
     item.staging_minutes = payload.staging_minutes
     item.margin_minutes = payload.margin_minutes
+    item.telemetry_missing = payload.telemetry_missing
     item.is_available = payload.is_available
     await db.commit()
     return {"id": item.id, "updated": True}
@@ -599,8 +608,10 @@ async def log_stopwatch_prep_time(
     p50, p90 = recompute_prep_quantiles(samples)
 
     item.prep_samples_json = json.dumps(samples)
-    item.p50_prep_minutes = p50
-    item.p90_prep_minutes = p90
+    if p50 is not None and p90 is not None:
+        item.p50_prep_minutes = p50
+        item.p90_prep_minutes = p90
+        item.telemetry_missing = False
     await db.commit()
 
     return {
@@ -608,6 +619,7 @@ async def log_stopwatch_prep_time(
         "observed_minutes": round(payload.observed_minutes, 2),
         "p50_prep_minutes": p50,
         "p90_prep_minutes": p90,
+        "prep_sample_count": len(samples),
         "samples": samples,
     }
 

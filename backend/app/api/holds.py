@@ -50,7 +50,13 @@ async def acquire_hold(
     db: AsyncSession = Depends(get_db),
 ):
     items_payload = [{"menu_item_id": i.menu_item_id, "quantity": i.quantity} for i in payload.items]
-    hold = await create_atomic_hold(db, payload.slot_id, current_user.id, items_payload)
+    hold = await create_atomic_hold(
+        db,
+        payload.slot_id,
+        current_user.id,
+        items_payload,
+        prevent_duplicate=payload.prevent_duplicate,
+    )
     return await _serialize_hold(hold)
 
 
