@@ -147,11 +147,7 @@ export function PartnerAckPage() {
             <h1 className="text-[26px] sm:text-[30px] font-extrabold text-swiggy-navy">
               Partner ACK Console · {data.restaurant.name}
             </h1>
-            <Badge tone="yellow">SIMULATED POS</Badge>
           </div>
-          <p className="text-[13px] text-swiggy-text-secondary">
-            {data.restaurant.cuisine} · No live restaurant POS integration — partner acknowledgement is simulated for demo.
-          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
