@@ -113,11 +113,14 @@ class Settings(BaseSettings):
     )
 
     def cors_origins_list(self) -> List[str]:
-        return [
+        origins = [
             origin.strip().rstrip("/")
             for origin in self.CORS_ORIGINS.split(",")
             if origin.strip()
         ]
+        if "https://breakbite-coral.vercel.app" not in origins:
+            origins.append("https://breakbite-coral.vercel.app")
+        return origins
 
     @property
     def using_sqlite(self) -> bool:
