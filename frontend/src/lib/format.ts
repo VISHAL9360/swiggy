@@ -1,14 +1,25 @@
 export function formatRs(value: number | string | undefined | null): string {
   const num = Number(value ?? 0);
   if (Number.isInteger(num)) {
-    return `Rs.${num}`;
+    return `₹${num}`;
   }
-  return `Rs.${num.toFixed(2)}`;
+  return `₹${num.toFixed(2)}`;
+}
+
+/**
+ * Parses ISO timestamps safely as UTC even when SQLite omits a trailing 'Z' or offset.
+ */
+export function parseUtcDate(iso: string | undefined | null): Date {
+  if (!iso) return new Date(NaN);
+  const trimmed = iso.trim();
+  const hasTz = /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(trimmed);
+  return new Date(hasTz ? trimmed : `${trimmed}Z`);
 }
 
 export function formatTimeIST(iso: string | undefined | null): string {
   if (!iso) return '--:--';
-  const d = new Date(iso);
+  const d = parseUtcDate(iso);
+  if (Number.isNaN(d.getTime())) return '--:--';
   return d.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
@@ -19,7 +30,8 @@ export function formatTimeIST(iso: string | undefined | null): string {
 
 export function formatDateTimeIST(iso: string | undefined | null): string {
   if (!iso) return '--';
-  const d = new Date(iso);
+  const d = parseUtcDate(iso);
+  if (Number.isNaN(d.getTime())) return '--';
   return d.toLocaleString('en-IN', {
     month: 'short',
     day: 'numeric',

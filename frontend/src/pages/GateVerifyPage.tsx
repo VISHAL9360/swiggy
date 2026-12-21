@@ -13,6 +13,7 @@ import {
 import { apiFetch } from '../lib/api';
 import { formatRs, formatTimeIST } from '../lib/format';
 import {
+  Badge,
   Button,
   Card,
   EmptyState,
@@ -181,12 +182,15 @@ export function GateVerifyPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-[28px] sm:text-[32px] font-bold text-swiggy-text-primary">
-          Gate Handover Verification
-        </h1>
-        <p className="text-[14px] text-swiggy-text-secondary">
-          Scan student QR or enter rotating 6-digit OTP to verify single-use handover and log Break Time Recovered.
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-[28px] sm:text-[32px] font-extrabold text-swiggy-navy">
+            Gate Handover Verification
+          </h1>
+          <Badge tone="yellow">SIMULATED SCANNER</Badge>
+        </div>
+        <p className="text-[13.5px] text-swiggy-text-secondary">
+          Prototype-only single-use QR/OTP verifier. Mode A campus pickup requires written campus approval; Mode B is default.
         </p>
       </div>
 
@@ -270,8 +274,8 @@ export function GateVerifyPage() {
                 required
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value)}
-                placeholder="Enter 6-digit OTP (e.g. 482910)"
-                className="text-[18px] font-mono tracking-[0.2em]"
+                placeholder="482910"
+                className="text-[18px] font-mono tracking-[0.25em]"
               />
             </div>
             <Button type="submit" disabled={verifyMutation.isPending}>

@@ -29,6 +29,7 @@ export interface Campus {
   code: string;
   city: string;
   serviceability_mode: string;
+  written_campus_approval?: boolean;
   gate_restricted: boolean;
   external_serviceable: boolean;
   simulation_allowed: boolean;
@@ -88,21 +89,42 @@ export interface QuickPickItem {
   name: string;
   description: string;
   price: number;
+  estimated_payable_total?: number;
+  estimated_delivery_fee?: number;
+  estimated_platform_fee?: number;
+  estimated_discount?: number;
   category: string;
   is_veg: boolean;
   image_url?: string | null;
   is_available: boolean;
   p50_prep_minutes: number;
-  p90_prep_minutes: number;
-  p90_travel_minutes: number;
-  staging_minutes: number;
-  margin_minutes: number;
+  p90_prep_minutes: number | null;
+  p90_travel_minutes: number | null;
+  staging_minutes: number | null;
+  margin_minutes: number | null;
+  prep_samples?: number[];
+  prep_sample_count?: number;
+  min_required_samples?: number;
+  telemetry_missing?: boolean;
+  breakclock_status?:
+    | 'FEASIBLE'
+    | 'INFEASIBLE'
+    | 'WITHHELD_THIN_SAMPLE'
+    | 'WITHHELD_MISSING_DATA'
+    | 'BLOCKED_MODE_D'
+    | 'PAUSED';
   feasible: boolean;
   latest_safe_order_hhmm: string;
-  latest_safe_order_at: string;
-  total_required_minutes: number;
+  latest_safe_order_at: string | null;
+  total_required_minutes: number | null;
   minutes_remaining: number;
   reason: string;
+  next_feasible_break?: {
+    id: string;
+    label: string;
+    start_time: string;
+    latest_safe_hhmm: string;
+  } | null;
 }
 
 export interface QuickPickRestaurant {
@@ -117,11 +139,21 @@ export interface QuickPickRestaurant {
     held_count: number;
     confirmed_count: number;
     remaining_capacity: number;
+    limiting_factors?: string[];
+    limiting_label?: string;
+    capacity_factors?: {
+      kitchen: number;
+      route: number;
+      pickup: number;
+      time: number;
+      safety: number;
+    };
     status: string;
     operating_mode: string;
   };
   feasible_count: number;
   hidden_count: number;
+  withheld_count?: number;
   items: QuickPickItem[];
 }
 
@@ -142,6 +174,7 @@ export interface Hold {
   platform_fee: number;
   discount: number;
   payable_total: number;
+  hold_disclaimer?: string;
   status: 'ACTIVE' | 'CONVERTED' | 'EXPIRED' | 'RELEASED';
   expires_at: string;
   created_at: string;
@@ -188,6 +221,7 @@ export interface Order {
   mcp_mode: string;
   external_mcp_order_id?: string | null;
   operating_mode: string;
+  order_classification?: 'NET_NEW' | 'SHIFTED';
   eta_at?: string | null;
   target_handover_at?: string | null;
   handover_at?: string | null;
