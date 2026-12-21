@@ -34,7 +34,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         if request.headers.get("X-Bypass-RateLimit-Test") == "1":
             return await call_next(request)
 
-        client_ip = request.client.host if request.client else "unknown"
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            client_ip = forwarded.split(",")[0].strip() or "unknown"
+        else:
+            client_ip = request.client.host if request.client else "unknown"
         now = time.monotonic()
         window = 60.0
 

@@ -49,7 +49,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(GZipMiddleware, minimum_size=500)
+# CORSMiddleware MUST be added last so it is outermost and attaches ACAO headers even on 429/500 responses
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins_list(),
@@ -58,7 +60,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(RateLimitMiddleware)
 
 app.include_router(auth.router)
 app.include_router(campuses.router)
@@ -90,6 +91,7 @@ async def health():
     return {
         "status": "ok" if db_connected else "degraded",
         "service": "breakbite-api",
+        "api_version": "auth-liberal-v2",
         "db_connected": db_connected,
         "db_mode": "sqlite-local" if settings.using_sqlite else "postgresql",
         "db_latency_ms": latency_ms,
