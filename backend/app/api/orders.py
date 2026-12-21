@@ -67,6 +67,7 @@ async def _serialize_order(db: AsyncSession, order: Order) -> OrderOut:
         mcp_mode=order.mcp_mode,
         external_mcp_order_id=order.external_mcp_order_id,
         operating_mode=order.operating_mode,
+        order_classification=getattr(order, "order_classification", "NET_NEW"),
         eta_at=order.eta_at,
         target_handover_at=slot.target_handover_at if slot else None,
         handover_at=order.handover_at,
@@ -144,7 +145,9 @@ async def place_order(
     if slot is None:
         raise HTTPException(status_code=404, detail="Break slot not found.")
 
-    if hold.status == "ACTIVE" and hold.expires_at <= now:
+    if hold.status == "ACTIVE" and (
+        hold.expires_at if hold.expires_at.tzinfo else hold.expires_at.replace(tzinfo=timezone.utc)
+    ) <= now:
         hold.status = "EXPIRED"
         slot.held_count = max(0, slot.held_count - 1)
         await db.commit()
@@ -404,7 +407,8 @@ async def get_order_handover_token(
     now = datetime.now(timezone.utc)
     token = await issue_handover_token(db, order, now=now, force_rotate=rotate)
     pp = (await db.execute(select(PickupPoint).where(PickupPoint.id == order.pickup_point_id))).scalar_one_or_none()
-    secs = max(0, int((token.expires_at - now).total_seconds()))
+    tok_exp = token.expires_at if token.expires_at.tzinfo else token.expires_at.replace(tzinfo=timezone.utc)
+    secs = max(0, int((tok_exp - now).total_seconds()))
 
     return {
         "token_id": token.id,

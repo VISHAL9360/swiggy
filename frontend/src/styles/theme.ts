@@ -1,18 +1,17 @@
 export const SWIGGY_TOKENS = {
-  orange: '#FF5200',
-  orangeHover: '#E64A00',
-  orangeTint: '#FFF1EA',
-  orangeSoft: '#FFD9C7',
+  orange: '#FC8019',
+  orangeHover: '#E56F0F',
+  orangeTint: '#FFF3E8',
   white: '#FFFFFF',
   textPrimary: '#282C3F',
   textBody: '#3D4152',
   textSecondary: '#686B78',
   textMuted: '#93959F',
-  border: '#E9E9EB',
-  bgGrey: '#F1F1F6',
-  green: '#60B246',
+  border: '#E8E8EE',
+  bgGrey: '#F6F6F9',
+  green: '#1BA672',
   red: '#D43D40',
-  yellow: '#FFB54A',
+  yellow: '#F59E0B',
 } as const;
 
 export const SWIGGY_CHART_COLORS = [
@@ -20,5 +19,6 @@ export const SWIGGY_CHART_COLORS = [
   SWIGGY_TOKENS.textPrimary,
   SWIGGY_TOKENS.green,
   SWIGGY_TOKENS.yellow,
+  SWIGGY_TOKENS.red,
   SWIGGY_TOKENS.textMuted,
 ] as const;

@@ -21,6 +21,7 @@ interface RecoveryStatusData {
     id: string;
     name: string;
     code: string;
+    written_campus_approval?: boolean;
     gate_restricted: boolean;
     external_serviceable: boolean;
     simulation_allowed: boolean;
@@ -179,6 +180,14 @@ export function RecoveryStatusPage() {
                     {c.name} ({c.code})
                   </div>
                   <div className="text-[12px] text-swiggy-text-secondary">{c.active_reason}</div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Badge tone={c.written_campus_approval ? 'green' : 'yellow'}>
+                      Written Approval: {c.written_campus_approval ? 'ON (Simulated)' : 'PENDING (Mode B Default)'}
+                    </Badge>
+                    <Badge tone={c.external_serviceable ? 'green' : 'red'}>
+                      External Delivery: {c.external_serviceable ? 'Serviceable' : 'Paused'}
+                    </Badge>
+                  </div>
                 </div>
               </div>
 

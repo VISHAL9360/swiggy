@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatCountdown } from '../../lib/format';
+import { formatCountdown, parseUtcDate } from '../../lib/format';
 
 export function Countdown({
   targetIso,
@@ -20,7 +20,7 @@ export function Countdown({
 }) {
   const computeRemaining = () => {
     if (targetIso) {
-      return Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000));
+      return Math.max(0, Math.floor((parseUtcDate(targetIso).getTime() - Date.now()) / 1000));
     }
     return Math.max(0, initialSeconds ?? 0);
   };
@@ -38,7 +38,7 @@ export function Countdown({
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => {
         const next = targetIso
-          ? Math.max(0, Math.floor((new Date(targetIso).getTime() - Date.now()) / 1000))
+          ? Math.max(0, Math.floor((parseUtcDate(targetIso).getTime() - Date.now()) / 1000))
           : Math.max(0, prev - 1);
         if (next === 0 && prev > 0) {
           onExpire?.();

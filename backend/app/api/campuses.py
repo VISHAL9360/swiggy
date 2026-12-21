@@ -38,9 +38,10 @@ async def list_campuses(db: AsyncSession = Depends(get_db)):
         default_pp = c.pickup_points[0] if c.pickup_points else None
         await mcp.check_serviceability(
             c.code,
-            default_pp.code if default_pp else "GATE-A",
+            default_pp.code if default_pp else "EXT-HWY",
             gate_restricted=c.gate_restricted,
             external_serviceable=c.external_serviceable,
+            written_campus_approval=bool(getattr(c, "written_campus_approval", False)),
         )
         mode_info = resolve_operating_mode(c, default_pp)
         dto = CampusOut(
@@ -49,6 +50,7 @@ async def list_campuses(db: AsyncSession = Depends(get_db)):
             code=c.code,
             city=c.city,
             serviceability_mode=c.serviceability_mode,
+            written_campus_approval=bool(getattr(c, "written_campus_approval", False)),
             gate_restricted=c.gate_restricted,
             external_serviceable=c.external_serviceable,
             simulation_allowed=c.simulation_allowed,

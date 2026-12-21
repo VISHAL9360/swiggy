@@ -11,6 +11,10 @@ ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
 BACKEND_ENV = Path(__file__).resolve().parents[2] / ".env"
 
 
+def is_sqlite_url(url: str) -> bool:
+    return url.strip().lower().startswith("sqlite")
+
+
 def _strip_asyncpg_query_params(url: str) -> str:
     """Removes psycopg2-only query params like sslmode/pgbouncer before passing to asyncpg."""
     parsed = urlparse(url)
@@ -20,8 +24,12 @@ def _strip_asyncpg_query_params(url: str) -> str:
     return urlunparse(parsed._replace(query=urlencode(filtered)))
 
 
-def to_asyncpg_url(raw_url: str) -> str:
+def to_async_db_url(raw_url: str) -> str:
     url = raw_url.strip()
+    if is_sqlite_url(url):
+        if url.startswith("sqlite:///"):
+            return "sqlite+aiosqlite:///" + url[len("sqlite:///") :]
+        return url
     if url.startswith("postgres://"):
         url = "postgresql+asyncpg://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
@@ -31,8 +39,12 @@ def to_asyncpg_url(raw_url: str) -> str:
     return _strip_asyncpg_query_params(url)
 
 
-def to_psycopg2_url(raw_url: str) -> str:
+def to_sync_db_url(raw_url: str) -> str:
     url = raw_url.strip()
+    if is_sqlite_url(url):
+        if url.startswith("sqlite+aiosqlite:///"):
+            return "sqlite:///" + url[len("sqlite+aiosqlite:///") :]
+        return url
     if url.startswith("postgres://"):
         url = "postgresql+psycopg2://" + url[len("postgres://") :]
     elif url.startswith("postgresql://"):
@@ -60,7 +72,9 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     APP_TIMEZONE: str = "Asia/Kolkata"
 
-    DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/breakbite"
+    # Defaults to persistent local SQLite for zero-setup prototype runs.
+    # Set DATABASE_URL to your Supabase postgresql+asyncpg:// pooler URL for production.
+    DATABASE_URL: str = "sqlite+aiosqlite:///./breakbite_local.db"
     DIRECT_URL: str = ""
     SYNC_DATABASE_URL: str = ""
     DB_SSL_MODE: str = "auto"  # "auto" | "require" | "disable"
@@ -70,25 +84,32 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_STORAGE_BUCKET: str = "menu-images"
 
-    JWT_SECRET: str = "change-me-in-env"
+    JWT_SECRET: str = "dev-breakbite-change-me-in-production-env"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 720
-    HANDOVER_SIGNING_SECRET: str = "change-me-handover-secret"
+    HANDOVER_SIGNING_SECRET: str = "dev-breakbite-handover-hmac-change-in-prod"
 
+    # Swiggy Food MCP Adapter (defaults to explicitly labelled SIMULATED mock)
     USE_MOCK_SWIGGY: Optional[bool] = None
     SWIGGY_MCP_MODE: str = "mock"  # "mock" | "real"
-    SWIGGY_MCP_ENDPOINT: str = ""
+    SWIGGY_MCP_ENDPOINT: str = "https://mcp.swiggy.com/food"
     SWIGGY_MCP_API_KEY: str = ""
     SWIGGY_MCP_FAILURE_RATE: float = 0.0
     SWIGGY_MCP_LATENCY_MS: int = 40
 
+    # BreakClock & Operational Thresholds
+    MIN_PREP_SAMPLES: int = 5
     HOLD_TTL_SECONDS: int = 120
     ACK_TIMEOUT_SECONDS: int = 180
     HANDOVER_TOKEN_TTL_SECONDS: int = 60
     DEFAULT_SLOT_CAPACITY: int = 8
     RATE_LIMIT_PER_MINUTE: int = 240
     SENSITIVE_RATE_LIMIT_PER_MINUTE: int = 40
-    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000"
+    CORS_ORIGINS: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:5174,http://127.0.0.1:5174,"
+        "http://localhost:3000,http://127.0.0.1:3000"
+    )
 
     def cors_origins_list(self) -> List[str]:
         return [
@@ -98,14 +119,18 @@ class Settings(BaseSettings):
         ]
 
     @property
+    def using_sqlite(self) -> bool:
+        return is_sqlite_url(self.DATABASE_URL)
+
+    @property
     def effective_async_database_url(self) -> str:
-        return to_asyncpg_url(self.DATABASE_URL)
+        return to_async_db_url(self.DATABASE_URL)
 
     @property
     def effective_direct_sync_url(self) -> str:
         raw = self.DIRECT_URL or self.SYNC_DATABASE_URL or self.DATABASE_URL
-        url = to_psycopg2_url(raw)
-        if "supabase" in url.lower() and "sslmode=" not in url.lower():
+        url = to_sync_db_url(raw)
+        if not is_sqlite_url(url) and "supabase" in url.lower() and "sslmode=" not in url.lower():
             sep = "&" if "?" in url else "?"
             url = f"{url}{sep}sslmode=require"
         return url
@@ -113,10 +138,12 @@ class Settings(BaseSettings):
     @property
     def effective_direct_async_url(self) -> str:
         raw = self.DIRECT_URL or self.DATABASE_URL
-        return to_asyncpg_url(raw)
+        return to_async_db_url(raw)
 
     @property
     def should_require_db_ssl(self) -> bool:
+        if self.using_sqlite:
+            return False
         mode = self.DB_SSL_MODE.lower()
         if mode == "require":
             return True

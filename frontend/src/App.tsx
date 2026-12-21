@@ -2,6 +2,8 @@ import React from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, defaultRouteForRole, useAuth } from './lib/auth';
+import { ClockProvider } from './context/ClockContext';
+import { CartProvider } from './context/CartContext';
 import { Layout } from './components/Layout';
 import { LoadingState, ToastProvider } from './components/ui';
 import { LandingLoginPage } from './pages/LandingLoginPage';
@@ -52,111 +54,115 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
-        <AuthProvider>
-          <BrowserRouter>
-            <Layout>
-              <Routes>
-                <Route path="/" element={<LandingLoginPage />} />
-                <Route path="/about" element={<AboutPage />} />
+        <ClockProvider>
+          <CartProvider>
+            <AuthProvider>
+              <BrowserRouter>
+                <Layout>
+                  <Routes>
+                    <Route path="/" element={<LandingLoginPage />} />
+                    <Route path="/about" element={<AboutPage />} />
 
-                  <Route
-                    path="/student/setup"
-                    element={
-                      <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
-                        <CampusSetupPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/student/home"
-                    element={
-                      <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
-                        <StudentHomePage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/student/menu"
-                    element={
-                      <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
-                        <QuickPickMenuPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/student/cart"
-                    element={
-                      <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
-                        <CartCheckoutPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/student/orders/:id"
-                    element={
-                      <ProtectedRoute>
-                        <OrderTrackingPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/student/history"
-                    element={
-                      <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
-                        <OrderHistoryPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                    <Route
+                      path="/student/setup"
+                      element={
+                        <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+                          <CampusSetupPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/student/home"
+                      element={
+                        <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+                          <StudentHomePage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/student/menu"
+                      element={
+                        <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+                          <QuickPickMenuPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/student/cart"
+                      element={
+                        <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+                          <CartCheckoutPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/student/orders/:id"
+                      element={
+                        <ProtectedRoute>
+                          <OrderTrackingPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/student/history"
+                      element={
+                        <ProtectedRoute allowedRoles={['STUDENT', 'ADMIN']}>
+                          <OrderHistoryPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
-                  <Route
-                    path="/partner/ack"
-                    element={
-                      <ProtectedRoute allowedRoles={['RESTAURANT', 'ADMIN']}>
-                        <PartnerAckPage />
-                      </ProtectedRoute>
-                    }
-                  />
-                  <Route
-                    path="/partner/slots"
-                    element={
-                      <ProtectedRoute allowedRoles={['RESTAURANT', 'ADMIN']}>
-                        <PartnerSlotsPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                    <Route
+                      path="/partner/ack"
+                      element={
+                        <ProtectedRoute allowedRoles={['RESTAURANT', 'ADMIN']}>
+                          <PartnerAckPage />
+                        </ProtectedRoute>
+                      }
+                    />
+                    <Route
+                      path="/partner/slots"
+                      element={
+                        <ProtectedRoute allowedRoles={['RESTAURANT', 'ADMIN']}>
+                          <PartnerSlotsPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
-                  <Route
-                    path="/gate/verify"
-                    element={
-                      <ProtectedRoute allowedRoles={['GATE_STAFF', 'ADMIN']}>
-                        <GateVerifyPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                    <Route
+                      path="/gate/verify"
+                      element={
+                        <ProtectedRoute allowedRoles={['GATE_STAFF', 'ADMIN']}>
+                          <GateVerifyPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
-                  <Route
-                    path="/admin/analytics"
-                    element={
-                      <ProtectedRoute allowedRoles={['ADMIN']}>
-                        <AdminAnalyticsPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                    <Route
+                      path="/admin/analytics"
+                      element={
+                        <ProtectedRoute allowedRoles={['ADMIN']}>
+                          <AdminAnalyticsPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
-                  <Route
-                    path="/recovery"
-                    element={
-                      <ProtectedRoute>
-                        <RecoveryStatusPage />
-                      </ProtectedRoute>
-                    }
-                  />
+                    <Route
+                      path="/recovery"
+                      element={
+                        <ProtectedRoute>
+                          <RecoveryStatusPage />
+                        </ProtectedRoute>
+                      }
+                    />
 
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Layout>
-          </BrowserRouter>
-        </AuthProvider>
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Layout>
+              </BrowserRouter>
+            </AuthProvider>
+          </CartProvider>
+        </ClockProvider>
       </ToastProvider>
     </QueryClientProvider>
   );

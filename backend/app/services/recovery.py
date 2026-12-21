@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.adapters.swiggy_mcp import MockSwiggyMcpClient, SwiggyMcpClient, get_swiggy_mcp_client
+from app.core.config import get_settings
 from app.core.websocket import ws_manager
 from app.models.entities import AckLog, Campus, Incident, Order, OrderEvent, PickupPoint, Slot
 
@@ -16,39 +17,46 @@ def resolve_operating_mode(
     slot_disabled: bool = False,
 ) -> Dict[str, str]:
     """
-    Mode A (authorised campus/gate pickup)
-    -> Mode B (existing serviceable external delivery point)
-    -> Mode C (labelled prototype simulation)
-    -> Mode D (slot disabled rather than overpromising)
+    Mode A (written campus / gate approval + authorised handover)
+    -> Mode B (existing verified serviceable delivery point — DEFAULT operational mode)
+    -> Mode C (prototype-only simulation)
+    -> Mode D (no timed promise — slot disabled rather than overpromising)
     """
+    written_approval = bool(getattr(campus, "written_campus_approval", False))
+
     if slot_disabled or campus.serviceability_mode == "D":
         return {
             "mode": "D",
-            "label": "Mode D - Slot Disabled",
-            "reason": "Slot disabled to prevent overpromising beyond safe break completion.",
+            "label": "Mode D — No Timed Promise",
+            "reason": "Timed offer suspended to prevent overpromising beyond safe break completion.",
         }
     if not campus.external_serviceable:
         if campus.simulation_allowed:
             return {
                 "mode": "C",
-                "label": "Mode C - Fallback Mode",
-                "reason": "External delivery unserviceable; operating in fallback coordination mode.",
+                "label": "Mode C — Prototype Simulation",
+                "reason": "External delivery unserviceable; prototype simulation only — no live timed promise.",
             }
         return {
             "mode": "D",
-            "label": "Mode D - Slot Disabled",
-            "reason": "External serviceability unavailable and fallback mode disabled.",
+            "label": "Mode D — No Timed Promise",
+            "reason": "External serviceability unavailable and simulation disabled.",
         }
-    if campus.gate_restricted or (pickup_point is not None and pickup_point.is_restricted):
+    if not written_approval or campus.gate_restricted or (pickup_point is not None and pickup_point.is_restricted):
+        reason = (
+            "Default launch mode: awaiting written campus approval for Mode A pickup. Routing via verified external delivery point."
+            if not written_approval
+            else "Campus gate entry restricted; routed to verified external serviceable delivery point."
+        )
         return {
             "mode": "B",
-            "label": "Mode B - External Serviceable Point",
-            "reason": "Campus gate entry restricted; automatically routed to nearest serviceable external point.",
+            "label": "Mode B — Verified External Point (Default)",
+            "reason": reason,
         }
     return {
         "mode": "A",
-        "label": "Mode A - Authorised Campus Gate",
-        "reason": "Campus gate staging bay authorised and serviceable.",
+        "label": "Mode A — Approved Campus Gate",
+        "reason": "Written campus/gate approval recorded and external delivery serviceable (simulated in prototype).",
     }
 
 
@@ -57,18 +65,17 @@ async def run_auto_close_check(db: AsyncSession, now: Optional[datetime] = None)
     Auto-close rule: If a restaurant does not ACK a slot within the configurable window (default 3 min),
     mark the slot DELAYED and automatically close subsequent slots for that restaurant; log incidents & notify orders.
     """
+    settings = get_settings()
     now = now or datetime.now(timezone.utc)
-    stmt = (
-        select(Slot)
-        .where(
-            Slot.status == "OPEN",
-            Slot.first_order_at.is_not(None),
-            Slot.acked_at.is_(None),
-            Slot.ack_deadline_at.is_not(None),
-            Slot.ack_deadline_at <= now,
-        )
-        .with_for_update()
+    stmt = select(Slot).where(
+        Slot.status == "OPEN",
+        Slot.first_order_at.is_not(None),
+        Slot.acked_at.is_(None),
+        Slot.ack_deadline_at.is_not(None),
+        Slot.ack_deadline_at <= now,
     )
+    if not settings.using_sqlite:
+        stmt = stmt.with_for_update()
     overdue_slots = list((await db.execute(stmt)).scalars().all())
     affected_ids: List[str] = []
 
@@ -98,17 +105,14 @@ async def run_auto_close_check(db: AsyncSession, now: Optional[datetime] = None)
             )
         )
 
-        # Auto-close subsequent open slots for the same restaurant on that date
-        sub_stmt = (
-            select(Slot)
-            .where(
-                Slot.restaurant_id == slot.restaurant_id,
-                Slot.slot_date == slot.slot_date,
-                Slot.target_handover_at > slot.target_handover_at,
-                Slot.status == "OPEN",
-            )
-            .with_for_update()
+        sub_stmt = select(Slot).where(
+            Slot.restaurant_id == slot.restaurant_id,
+            Slot.slot_date == slot.slot_date,
+            Slot.target_handover_at > slot.target_handover_at,
+            Slot.status == "OPEN",
         )
+        if not settings.using_sqlite:
+            sub_stmt = sub_stmt.with_for_update()
         subsequent = list((await db.execute(sub_stmt)).scalars().all())
         for sub_slot in subsequent:
             sub_slot.status = "AUTO_CLOSED"
@@ -126,7 +130,6 @@ async def run_auto_close_check(db: AsyncSession, now: Optional[datetime] = None)
                 )
             )
 
-        # Notify orders in the delayed slot
         orders_res = await db.execute(
             select(Order).where(Order.slot_id == slot.id, Order.status.in_(["PLACED", "UNKNOWN"]))
         )
@@ -163,9 +166,12 @@ async def reconcile_unknown_orders(
     Reconciles orders stuck in UNKNOWN state (e.g., ambiguous Swiggy MCP timeout) against order history
     before any retry, guaranteeing we never double-place.
     """
+    settings = get_settings()
     mcp_client = mcp_client or get_swiggy_mcp_client()
-    res = await db.execute(select(Order).where(Order.status == "UNKNOWN").with_for_update())
-    unknown_orders = list(res.scalars().all())
+    stmt = select(Order).where(Order.status == "UNKNOWN")
+    if not settings.using_sqlite:
+        stmt = stmt.with_for_update()
+    unknown_orders = list((await db.execute(stmt)).scalars().all())
     reconciled_count = 0
 
     for order in unknown_orders:
@@ -217,11 +223,12 @@ async def reconcile_unknown_orders(
                 },
             )
         else:
-            # Safe fallback: if downstream never received it after timeout, mark FAILED & refund + release capacity
             order.status = "FAILED"
             order.failure_reason = "Ambiguous MCP checkout did not land downstream; marked FAILED and refunded."
-            slot_res = await db.execute(select(Slot).where(Slot.id == order.slot_id).with_for_update())
-            slot = slot_res.scalar_one_or_none()
+            s_stmt = select(Slot).where(Slot.id == order.slot_id)
+            if not settings.using_sqlite:
+                s_stmt = s_stmt.with_for_update()
+            slot = (await db.execute(s_stmt)).scalar_one_or_none()
             if slot is not None:
                 slot.confirmed_count = max(0, slot.confirmed_count - 1)
             order.status = "REFUNDED"

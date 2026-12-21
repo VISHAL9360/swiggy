@@ -158,6 +158,15 @@ export function CampusSetupPage() {
               <h2 className="text-[18px] font-bold">{activeCampus.name}</h2>
               <span className="text-[13px] text-swiggy-text-secondary">({activeCampus.city})</span>
             </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                activeCampus.effective_mode === 'A'
+                  ? 'bg-swiggy-green-tint text-swiggy-green-dark'
+                  : 'bg-swiggy-yellow-tint text-swiggy-yellow-dark'
+              }`}
+            >
+              {activeCampus.effective_mode_label || `Mode ${activeCampus.effective_mode || 'B'}`}
+            </span>
           </div>
           <p className="text-[13px] text-swiggy-text-secondary">
             {activeCampus.effective_mode_reason ||

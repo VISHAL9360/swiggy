@@ -124,11 +124,17 @@ def test_operating_mode_ladder_a_to_d():
         name="Test",
         code="T1",
         city="CBE",
-        serviceability_mode="A",
+        serviceability_mode="B",
+        written_campus_approval=False,
         gate_restricted=False,
         external_serviceable=True,
         simulation_allowed=True,
     )
+    # Without written campus approval, defaults to Mode B even if gate_restricted=False
+    assert resolve_operating_mode(campus)["mode"] == "B"
+
+    # Unlocking written approval enables Mode A
+    campus.written_campus_approval = True
     assert resolve_operating_mode(campus)["mode"] == "A"
 
     campus.gate_restricted = True

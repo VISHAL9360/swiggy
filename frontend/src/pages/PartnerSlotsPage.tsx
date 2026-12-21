@@ -27,6 +27,7 @@ interface PartnerSlotsData {
     time_limit: number;
     safety_limit: number;
     capacity: number;
+    limiting_label?: string;
     held_count: number;
     confirmed_count: number;
     status: string;
@@ -44,6 +45,8 @@ interface PartnerSlotsData {
     staging_minutes: number;
     margin_minutes: number;
     prep_samples: number[];
+    prep_sample_count?: number;
+    telemetry_missing?: boolean;
     image_url?: string | null;
     is_available: boolean;
   }>;
@@ -210,11 +213,14 @@ export function PartnerSlotsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-bold text-swiggy-text-primary">
-            Slot &amp; Capacity Manager · {data.restaurant.name}
-          </h1>
-          <p className="text-[14px] text-swiggy-text-secondary">
-            Manage ≤Rs.100 SKUs, 5-factor slot capacity guards, and live stopwatch P50/P90 prep stats.
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-[26px] sm:text-[30px] font-extrabold text-swiggy-navy">
+              Slot &amp; Capacity Manager · {data.restaurant.name}
+            </h1>
+            <Badge tone="yellow">SIMULATED TELEMETRY</Badge>
+          </div>
+          <p className="text-[13px] text-swiggy-text-secondary">
+            Manage ≤₹100 SKUs, 5-factor Auto-Slot caps, and stopwatch P50/P90 prep samples (min 5 samples unlocks Quick-Pick).
           </p>
         </div>
         <Link to="/partner/ack">
@@ -270,7 +276,14 @@ export function PartnerSlotsPage() {
                       {formatRs(item.price)}
                     </span>
                     <Badge tone="orange">
-                      P50: {item.p50_prep_minutes}m · P90: {item.p90_prep_minutes}m
+                      P50: {item.p50_prep_minutes}m · P90: {item.telemetry_missing ? 'MISSING' : `${item.p90_prep_minutes}m`}
+                    </Badge>
+                    <Badge tone={item.telemetry_missing || item.prep_samples.length < 5 ? 'yellow' : 'green'}>
+                      {item.telemetry_missing
+                        ? 'MISSING DATA (Withheld)'
+                        : item.prep_samples.length < 5
+                        ? `Thin: ${item.prep_samples.length}/5 samples`
+                        : `Verified: ${item.prep_samples.length}/5+ samples`}
                     </Badge>
                     <button
                       type="button"
@@ -459,7 +472,7 @@ function SlotLimitRow({
           </span>
           <StatusPill status={slot.status} />
           <span className="text-[12px] text-swiggy-text-secondary tabular-nums">
-            Effective Cap: <strong>{effective}</strong> · Used:{' '}
+            Effective Cap: <strong className="text-swiggy-orange">{effective}</strong> (bottleneck: <strong>{slot.limiting_label || 'computed on save'}</strong>) · Used:{' '}
             <strong>{slot.held_count + slot.confirmed_count}</strong>
           </span>
         </div>

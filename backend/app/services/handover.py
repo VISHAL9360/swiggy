@@ -123,7 +123,8 @@ async def verify_handover_token(
     if token.is_used:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Handover token already used (single-use).")
 
-    if token.expires_at <= now:
+    tok_exp = token.expires_at if token.expires_at.tzinfo else token.expires_at.replace(tzinfo=timezone.utc)
+    if tok_exp <= now:
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
             detail="Handover token expired. Ask the student to show the newly rotated QR/OTP.",

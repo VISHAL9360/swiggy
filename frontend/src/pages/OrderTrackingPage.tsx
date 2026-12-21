@@ -265,11 +265,12 @@ export function OrderTrackingPage() {
 
         <div className="lg:col-span-5">
           <Card tone="grey" padding="lg" className="text-center space-y-4">
-            <h2 className="text-[18px] font-bold text-swiggy-text-primary">
-              Gate Handover Verification Token
+            <h2 className="text-[18px] font-extrabold text-swiggy-navy">
+              Handover Verification Token
             </h2>
-            <p className="text-[12px] text-swiggy-text-secondary">
-              Single-use signed QR &amp; 6-digit OTP rotating every 60 seconds.
+            <Badge tone="yellow">SIMULATED QR / OTP</Badge>
+            <p className="text-[11.5px] text-swiggy-text-secondary">
+              Prototype-only rotating 60s signed QR &amp; 6-digit OTP. Not a live Swiggy or campus-approved gate integration.
             </p>
 
             {order.status === 'COLLECTED' ? (

@@ -102,7 +102,20 @@ export function PartnerAckPage() {
     mutationFn: (slotId: string) =>
       apiFetch(`/api/v1/partner/slots/${slotId}/mark-ready`, { method: 'POST' }),
     onSuccess: () => {
-      showToast({ title: 'Batch marked READY for gate dispatch', tone: 'success' });
+      showToast({ title: 'Batch marked READY for dispatch', tone: 'success' });
+      refreshConsole();
+    },
+  });
+
+  const simulateTimeoutMutation = useMutation({
+    mutationFn: (slotId: string) =>
+      apiFetch(`/api/v1/recovery/simulate-ack-timeout/${slotId}`, { method: 'POST' }),
+    onSuccess: () => {
+      showToast({
+        title: 'ACK Timeout Simulated',
+        description: 'Slot marked DELAYED and subsequent open slots auto-closed.',
+        tone: 'warning',
+      });
       refreshConsole();
     },
   });
@@ -129,14 +142,15 @@ export function PartnerAckPage() {
     <div className="space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <ChefHat className="h-6 w-6 text-swiggy-orange" />
-            <h1 className="text-[28px] sm:text-[32px] font-bold text-swiggy-text-primary">
+            <h1 className="text-[26px] sm:text-[30px] font-extrabold text-swiggy-navy">
               Partner ACK Console · {data.restaurant.name}
             </h1>
+            <Badge tone="yellow">SIMULATED POS</Badge>
           </div>
-          <p className="text-[14px] text-swiggy-text-secondary">
-            {data.restaurant.cuisine} · Accept wave batches within 3 minutes to prevent auto-close.
+          <p className="text-[13px] text-swiggy-text-secondary">
+            {data.restaurant.cuisine} · No live restaurant POS integration — partner acknowledgement is simulated for demo.
           </p>
         </div>
 
@@ -242,6 +256,16 @@ export function PartnerAckPage() {
                     <XCircle className="h-3.5 w-3.5" />
                     Reject Slot
                   </Button>
+                  {slot.status === 'OPEN' && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={simulateTimeoutMutation.isPending}
+                      onClick={() => simulateTimeoutMutation.mutate(slot.id)}
+                    >
+                      Simulate ACK Timeout
+                    </Button>
+                  )}
                 </div>
               </div>
 

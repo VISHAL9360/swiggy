@@ -1,31 +1,58 @@
 :root {
-  /* Core Swiggy Brand & UI Tokens (Light Only) */
-  --swiggy-orange:         #FF5200;
-  --swiggy-orange-hover:   #E64A00;
-  --swiggy-orange-tint:    #FFF1EA;
-  --swiggy-orange-soft:    #FFD9C7;
-  --swiggy-white:          #FFFFFF;
-  --swiggy-text-primary:   #282C3F;
-  --swiggy-text-body:      #3D4152;
-  --swiggy-text-secondary: #686B78;
-  --swiggy-text-muted:     #93959F;
-  --swiggy-border:         #E9E9EB;
-  --swiggy-bg-grey:        #F1F1F6;
-  --swiggy-green:          #60B246;
-  --swiggy-red:            #D43D40;
-  --swiggy-yellow:         #FFB54A;
+  /* BreakBite 2.0 — Swiggy-Inspired Light Design System */
+  --bb-orange: #FC8019;
+  --bb-orange-hover: #E56F0F;
+  --bb-orange-tint: #FFF3E8;
+  --bb-orange-soft: #FFD6B0;
+  --bb-navy: #282C3F;
+  --bb-navy-light: #3D4152;
+  --bb-white: #FFFFFF;
+  --bb-bg: #F6F6F9;
+  --bb-border: #E8E8EE;
+  --bb-text-primary: #282C3F;
+  --bb-text-body: #3D4152;
+  --bb-text-secondary: #686B78;
+  --bb-text-muted: #93959F;
 
-  /* Derived Accessible Tints & Borders */
-  --swiggy-green-tint:     #EFF8EC;
-  --swiggy-green-border:   #BFE3B4;
-  --swiggy-green-dark:     #2B6919;
-  --swiggy-red-tint:       #FDECEC;
-  --swiggy-red-border:     #F3B8B9;
-  --swiggy-red-dark:       #A12427;
-  --swiggy-yellow-tint:    #FFF7E8;
-  --swiggy-yellow-border:  #FFE0AD;
-  --swiggy-yellow-dark:    #855200;
+  /* Semantic Status Colors */
+  --bb-green: #1BA672;
+  --bb-green-tint: #ECFDF5;
+  --bb-green-border: #A7F3D0;
+  --bb-green-dark: #065F46;
+  --bb-red: #D43D40;
+  --bb-red-tint: #FEF2F2;
+  --bb-red-border: #FECACA;
+  --bb-red-dark: #991B1B;
+  --bb-amber: #D97706;
+  --bb-amber-tint: #FFFBEB;
+  --bb-amber-border: #FDE68A;
+  --bb-amber-dark: #92400E;
 
-  /* Elevation */
-  --swiggy-shadow-card:    0 2px 8px rgba(40, 44, 63, 0.08);
+  /* Backward-compatible aliases */
+  --swiggy-orange: var(--bb-orange);
+  --swiggy-orange-hover: var(--bb-orange-hover);
+  --swiggy-orange-tint: var(--bb-orange-tint);
+  --swiggy-orange-soft: var(--bb-orange-soft);
+  --swiggy-white: var(--bb-white);
+  --swiggy-text-primary: var(--bb-text-primary);
+  --swiggy-text-body: var(--bb-text-body);
+  --swiggy-text-secondary: var(--bb-text-secondary);
+  --swiggy-text-muted: var(--bb-text-muted);
+  --swiggy-border: var(--bb-border);
+  --swiggy-bg-grey: var(--bb-bg);
+  --swiggy-green: #60B246;
+  --swiggy-green-tint: var(--bb-green-tint);
+  --swiggy-green-border: var(--bb-green-border);
+  --swiggy-green-dark: var(--bb-green-dark);
+  --swiggy-red: var(--bb-red);
+  --swiggy-red-tint: var(--bb-red-tint);
+  --swiggy-red-border: var(--bb-red-border);
+  --swiggy-red-dark: var(--bb-red-dark);
+  --swiggy-yellow: #F59E0B;
+  --swiggy-yellow-tint: var(--bb-amber-tint);
+  --swiggy-yellow-border: var(--bb-amber-border);
+  --swiggy-yellow-dark: var(--bb-amber-dark);
+
+  --swiggy-shadow-card: 0 2px 12px rgba(40, 44, 63, 0.06);
+  --swiggy-shadow-hover: 0 8px 24px rgba(40, 44, 63, 0.12);
 }
